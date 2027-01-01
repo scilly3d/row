@@ -4,7 +4,8 @@ import { liveNow, seaOf, weathers } from '@scilly3d/world/src/sea/choice.js';
 import { BOATS, inService, liveryFor } from '@scilly3d/world/src/boats/catalogue.js';
 import { COURSES, courseById } from '@scilly3d/world/src/scilly/courses.js';
 import { LEVELS, levelById } from './field.js';
-import { CONDITIONS, describe } from '@scilly3d/world/src/sea/index.js';
+import { CONDITIONS } from '@scilly3d/world/src/sea/conditions.js';
+import { describe } from '@scilly3d/world/src/sea/live.js';
 
 const STORE = 'scilly-gigs.race', SAVED = 4; // saves before 2 knew no live sea. The lifeboats and the Scillonian are only for the address (lifeboats=, ship=): their settings are in the explorer
 const FIRST = 1963; // racing between the islands' gigs came back in the early 1960s (docs/races.md)

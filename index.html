@@ -50,6 +50,7 @@ if (/[?&#]around(?=[=&#]|$)/.test(location.search + location.hash)) { window.__g
 #intro .tag { max-width: 600px; padding-bottom: 0; }
 #intro .go { position: sticky; bottom: 0; background: var(--foam); padding: 10px 0 18px; display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 #intro .go button { width: auto; } #intro .go #intro-connect { background: transparent; color: var(--ink); border: 2px solid #cfd0c8; font: 600 15px Barlow, sans-serif; }
+#behind { grid-column: 1 / -1; margin: 0; font-size: 14px; color: #55646e; } #behind::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 8px; vertical-align: -1px; border-radius: 50%; border: 2px solid #cfd0c8; border-top-color: var(--orange); animation: round 1s linear infinite; } #behind[hidden] { display: none; } @keyframes round { to { transform: rotate(1turn); } }
 #mode { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 14px 0 4px; border-bottom: 3px solid #ddd9cc; }
 #mode button { width: auto; min-height: 44px; background: none; color: var(--ink); border: 0; border-bottom: 3px solid transparent; margin-bottom: -3px; border-radius: 0; font: 700 22px 'Barlow Condensed', sans-serif; opacity: .6; backdrop-filter: none; }
 #mode button[aria-pressed="true"] { border-color: var(--orange); opacity: 1; }
@@ -123,7 +124,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
     <div id="session-menu"></div>
     <div id="race-menu"></div>
     <details class="credits"></details>
-    <div class="go"><button id="start">Shove off</button><button id="intro-connect" class="small">Connect a machine</button></div>
+    <div class="go"><button id="start">Shove off</button><button id="intro-connect" class="small">Connect a machine</button><p id="behind" role="status">Fetching the islands…</p></div>
   </div>
 </div>
 <div id="finish" class="card" hidden>
