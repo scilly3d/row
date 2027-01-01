@@ -14,6 +14,7 @@ if (/[?&#]around(?=[=&#]|$)/.test(location.search + location.hash)) { window.__g
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./node_modules/@scilly3d/world/src/app/page.css">
 <link rel="stylesheet" href="./node_modules/@scilly3d/machines/src/workout/history.css">
+<link rel="stylesheet" href="./node_modules/@scilly3d/machines/src/workout/profiles.css">
 <style>
 #hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
 .stat { background: rgba(12, 28, 42, 0.62); backdrop-filter: blur(6px); border-radius: 10px; padding: 6px 12px 7px; min-width: 76px; }
@@ -92,6 +93,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
 .racing #where, #intro:not(.racing) #season { display: none; }
 .jmap { display: block; width: 100%; max-width: 420px; margin: 10px 0; border-radius: 12px; background: #c9dde6; } .jmap .land { fill: #8ba06c; stroke: #6f8453; stroke-width: 3; } .jmap .way { fill: none; stroke: #10293d; stroke-width: 7; stroke-dasharray: 4 15; stroke-linecap: round; } .jmap .done { fill: none; stroke: var(--orange); stroke-width: 13; stroke-linejoin: round; } .jmap .place { fill: #10293d; } .jmap .gig { fill: var(--orange); stroke: #fff; stroke-width: 7; }
 .season { border-collapse: collapse; width: 100%; font-size: 15px; margin: 6px 0 12px; } .season :is(th, td) { padding: 5px 6px; text-align: right; border-bottom: 1px solid #ddd9cc; } .season :is(th, td):nth-child(2), .season :is(th, td):first-child { text-align: left !important; } .season .you { background: #fbe6da; font-weight: 700; } #season summary { min-height: 40px; cursor: pointer; font-weight: 600; }
+body:has(:is(#who, #history):not([hidden])) :is(#btn-sound, #btn-photo) { display: none; }
 #start:disabled { opacity: .4; }
 #intro .chips button.del { border-style: dashed; opacity: .7; }
 #session .mach { font-size: 12px; opacity: .6; margin-top: 2px; }
@@ -139,6 +141,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
   <div class="tag">
     <h1>Scilly Gigs</h1>
     <p>Row a six-oared pilot gig in the Isles of Scilly. You give the power; the cox steers.</p>
+    <div id="whois" class="whois"></div>
     <div id="resume" hidden></div>
     <div id="today"></div>
     <div id="mode"><button type="button" data-mode="race" aria-pressed="true">Race</button><button type="button" data-mode="train" aria-pressed="false">Train</button></div>
@@ -151,6 +154,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
     <div class="go"><button id="start">Shove off</button><button id="intro-connect" class="small">Connect a machine</button><p id="behind" role="status">Fetching the islands…</p></div>
   </div>
 </div>
+<div id="who" class="card" hidden></div>
 <div id="history" class="card" hidden></div>
 <div id="finish" class="card" hidden>
   <div class="tag"><h1 id="finish-title">Easy all</h1><div id="summary"></div><button id="again">Row again</button></div>

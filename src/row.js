@@ -212,7 +212,7 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
     } finally { $('#again').disabled = false; }
   };
   $('#btn-end').addEventListener('click', () => { if (running) finish(); });
-  $('#again').addEventListener('click', () => address.leave(atMenu()));
+  $('#again').addEventListener('click', () => { try { sessionStorage.setItem('scilly-gigs.again', rider.id); } catch { /* private mode: they are asked who they are */ } address.leave(atMenu()); });
   if (q.has('go')) {
     const age = +(q.get('age') ?? 0);
     const who = { rider: cleanRider({ name: 'Test', age, steadyWatts: q.get('steady') ?? 150, intensity: q.get('int') ?? 100 }), voice: false, young: age > 0 && age < 14 };

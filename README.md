@@ -5,6 +5,7 @@
 It works with a Concept2 rower (PM5) and other Bluetooth machines, in Chrome on an Android phone or a computer, and without a machine from the keyboard or the screen.
 There are five races, on real courses with real tides, in any year from 1963, against the gigs of that year; and training sessions by time, distance, intervals or stroke rate.
 The races can be rowed as a season, with points for every place. Training goes round St Mary's Road, or on one of six journeys round the islands, each row starting where the last one stopped.
+It opens by asking who is rowing: each person has a profile with their own targets, rows, bests and progress.
 Every row is kept for its rider, with their weeks, bests, training zones, plans, and a file of it for Strava. Your own best row and a gig at a set pace can row beside you.
 
 ## Playing
@@ -52,7 +53,7 @@ After `npm install SOMETHING`, run `npm run setup`, as npm takes the links to th
 
 Every pull request is tested. A merge to main is published. New versions of world and machines are looked for every quarter of an hour, tested, noted in `parts.json` and published; one that fails opens an issue here instead.
 
-Riders, their rows, own sessions and settings are kept in the browser and sent nowhere.
+Profiles, their rows, own sessions and settings are kept in the browser and sent nowhere.
 
 ## Licence
 
