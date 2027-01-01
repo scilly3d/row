@@ -351,8 +351,11 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
   };
   if (q.has('fly')) { fly.begin(q.get('fly').split(',').map(Number)); if (q.has('pace')) fly.pace(+q.get('pace')); }
   const address = has('shot', 'bench') ? { leave: () => location.reload() } : keepAddress(q, asItIs);
+  if (asked || atOnce) $('#loading').hidden = false; // back up till there is something to see
+  await world.prepare?.(); // ready for the graphics card first
   world.run({ before, tick: step, after, panel: written, get hull() { return fleet.player.hull; },
     afloat: () => ({ race: fleet.race, following: fleet.spectators?.boats.map((b) => b.boat.id) ?? [], launches: fleet.spectators?.boats.map((b) => b.hull) ?? [] }),
   }, { machine, controls, get fleet() { return fleet; }, get hull() { return fleet.player.hull; }, finish, get workout() { return workout; }, log, strokes, hold, panel, machineLog });
+  if (asked || atOnce) $('#loading').hidden = true;
   ready(asked || atOnce ? null : begin);
 }
