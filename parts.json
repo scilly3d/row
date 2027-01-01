@@ -1,6 +1,6 @@
 {
   "world": "main",
-  "machines": "main",
+  "machines": "v2",
   "data": [
     "public/scilly"
   ]
