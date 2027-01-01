@@ -1,32 +1,33 @@
-// The rowing: races and training in the gigs. The islands and the sea come from ./app/world.js, which knows nothing of any race.
-// How the parts fit together, and which folder is whose: docs/conventions.md.
+// The rowing: races and training in the gigs. The islands and the sea come from the world repository, which knows nothing of any race,
+// and the machines and sessions from the machines repository.
+import '@scilly3d/world/src/app/carry.js'; // first, before anything reads what is saved
 import * as THREE from 'three';
-import { TODAY, callout, createWorld, takeShip } from './app/world.js';
-import { bearingOf } from './app/grid.js';
-import { addressOf, keepAddress, readSwitches } from './app/address.js';
-import { credits } from './app/credits.js';
-import { createHull } from './sea/index.js';
-import { seaId } from './sea/choice.js';
-import { dayWords } from './sea/when.js';
-import { loadBoat } from './boats/load.js';
+import { TODAY, callout, createWorld, takeShip } from '@scilly3d/world/src/app/world.js';
+import { bearingOf } from '@scilly3d/world/src/app/grid.js';
+import { addressOf, keepAddress, readSwitches } from '@scilly3d/world/src/app/address.js';
+import { credits } from '@scilly3d/world/src/app/credits.js';
+import { createHull } from '@scilly3d/world/src/sea/index.js';
+import { seaId } from '@scilly3d/world/src/sea/choice.js';
+import { dayWords } from '@scilly3d/world/src/sea/when.js';
+import { loadBoat } from '@scilly3d/world/src/boats/load.js';
 import { Cameras, VIEWS } from './race/cameras.js';
-import { Course, TRAINING } from './race/courses.js';
+import { Course, TRAINING } from '@scilly3d/world/src/scilly/courses.js';
 import { PacedCrew, fieldWatts, matchUp, seeded } from './race/field.js';
 import { Race } from './race/race.js';
 import { Crews, GigRig, kitFor } from './race/crew.js';
 import { Marks } from './race/marks.js';
 import { createSpectators } from './race/spectators.js';
 import { hullColour, ordinal, raceMenu, raceStrip, resolve, resultHtml } from './race/ui.js';
-import { ConnectPanel, driveMachine } from './trainers/index.js';
+import { ConnectPanel, driveMachine } from '@scilly3d/machines/src/trainers/index.js';
 import { Machine, bindControls } from './game/machine.js';
 import { WaterSound } from './game/sound.js';
-import { Workout } from './workout/engine.js';
-import { SESSIONS, planOf } from './workout/sessions.js';
-import { sessionMenu, sessionPanel, summaryHtml, fmtTime } from './workout/ui.js';
-import { MachineLog } from './workout/machine-log.js';
-import { Coach } from './workout/coach.js';
-import { where } from './debug/fly.js';
-import { loadRiders, saveRiders, cleanRider, learnedSteady } from './workout/riders.js';
+import { Workout } from '@scilly3d/machines/src/workout/engine.js';
+import { SESSIONS, planOf } from '@scilly3d/machines/src/workout/sessions.js';
+import { sessionMenu, sessionPanel, summaryHtml, fmtTime } from '@scilly3d/machines/src/workout/ui.js';
+import { MachineLog } from '@scilly3d/machines/src/workout/machine-log.js';
+import { Coach } from '@scilly3d/machines/src/workout/coach.js';
+import { where } from '@scilly3d/world/src/debug/fly.js';
+import { loadRiders, saveRiders, cleanRider, learnedSteady } from '@scilly3d/machines/src/workout/riders.js';
 
 const q = readSwitches(location), has = (...k) => k.some((n) => q.has(n));
 const $ = (s) => document.querySelector(s);
@@ -34,7 +35,7 @@ const status = (t) => { $('#load-status').textContent = t; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function start() {
-  if (window.__gone) return; // on the way to explore.html (index.html)
+  if (window.__gone) return; // on the way to the explorer (index.html)
   credits($('#intro .credits'));
   // The row to be ready for: the one asked for in the address, or the one last picked on the menu.
   // ?go is for tools: straight on to the water, with a test rider and a plain sea unless told otherwise.
@@ -300,10 +301,10 @@ async function start() {
   };
   if (q.has('fly')) { fly.begin(q.get('fly').split(',').map(Number)); if (q.has('pace')) fly.pace(+q.get('pace')); }
   const address = has('shot', 'bench') ? { leave: () => location.reload() } : keepAddress(q, asItIs);
-  // Flying round has a page of its own, explore.html. It opens in the weather and with the boats picked here, which are here again on coming back.
+  // Flying round has a site of its own, ../explore/. It opens in the weather and with the boats picked here, which are here again on coming back.
   $('#just-fly').addEventListener('click', () => {
     races.choice(); const { sea: weather, tide, date, time, year: gigs, lifeboats, ship } = races.address();
-    location.assign(`explore.html?${addressOf(q, { sea: weather, tide, date, time, year: gigs, lifeboats, ship })}`);
+    location.assign(`../explore/?${addressOf(q, { sea: weather, tide, date, time, year: gigs, lifeboats, ship })}`);
   });
   $('#skip-to-fly').hidden = true;
   world.run({ before, tick: step, after, panel: written, get hull() { return fleet.player.hull; },

@@ -7,12 +7,12 @@
 <title>Scilly Gigs</title>
 <script>
 // Flying round had this address before it had a page of its own, so links to it are sent on with all they say.
-if (/[?&#]around(?=[=&#]|$)/.test(location.search + location.hash)) { window.__gone = true; location.replace('explore.html' + location.search + location.hash); }
+if (/[?&#]around(?=[=&#]|$)/.test(location.search + location.hash)) { window.__gone = true; location.replace('../explore/' + location.search + location.hash); }
 </script>
 <meta name="claude:search" content="A 3D rowing race game in the Isles of Scilly: six-oared pilot gigs on a real sea between islands, quays and rocks, seen from a chase camera, the cox or a rower. Pick a course, year, gig and tide, then row. Flying round the islands has its own page, Explore Scilly.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./src/app/page.css">
+<link rel="stylesheet" href="./node_modules/@scilly3d/world/src/app/page.css">
 <style>
 #hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
 .stat { background: rgba(12, 28, 42, 0.62); backdrop-filter: blur(6px); border-radius: 10px; padding: 6px 12px 7px; min-width: 76px; }
@@ -114,7 +114,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
     <button id="btn-stroke">ROW</button>
   </div>
 </div>
-<div id="loading" class="card"><div class="tag"><h1>Scilly Gigs</h1><p id="load-status">Loading…</p><a id="skip-to-fly" class="wide" href="./explore.html">I just want to fly around!</a></div></div>
+<div id="loading" class="card"><div class="tag"><h1>Scilly Gigs</h1><p id="load-status">Loading…</p><a id="skip-to-fly" class="wide" href="../explore/">I just want to fly around!</a></div></div>
 <div id="intro" class="card racing" hidden>
   <div class="tag">
     <h1>Scilly Gigs</h1>

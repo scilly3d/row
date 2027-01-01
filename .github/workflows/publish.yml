@@ -1,0 +1,67 @@
+# Tests and builds row, and publishes it at https://scilly3d.github.io/row/ when main changes or a part it is built from has a new version, which it looks for
+# every quarter of an hour. A new version that fails the tests is not published: an issue says so, and it is not tried again until that issue is closed or a newer one comes.
+# Needs Settings > Pages > Source set to "GitHub Actions".
+name: Check and publish
+
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: '3-59/15 * * * *' }]
+  workflow_dispatch:
+
+permissions: { contents: write, issues: write, pages: write, id-token: write }
+
+concurrency: { group: "${{ github.event_name == 'pull_request' && github.ref || 'publish' }}", cancel-in-progress: false }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: row } }
+    outputs: { go: "${{ steps.parts.outputs.go }}" }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: row }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Look for new versions of the parts
+        id: parts
+        run: |
+          [ "$GITHUB_EVENT_NAME" = pull_request ] || node tools/setup.mjs --newest
+          names=$(node -p "Object.entries(require('./parts.json')).filter(([, v]) => typeof v === 'string').map((p) => p.join(' ')).join(', ')")
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+          go=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            if git diff --quiet; then go=false; fi
+            if gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[].title' | grep -qxF "Does not work with $names"; then go=false; fi
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+      - if: steps.parts.outputs.go == 'true'
+        run: npm ci
+      - if: steps.parts.outputs.go == 'true'
+        run: npm test
+      - if: steps.parts.outputs.go == 'true'
+        run: npm run build
+      - name: Note the versions it is built from
+        if: steps.parts.outputs.go == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          git diff --quiet -- parts.json && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Use ${{ steps.parts.outputs.names }}" parts.json
+          git push origin HEAD:main
+      - if: steps.parts.outputs.go == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with: { path: row/dist }
+      - name: Say that the new versions do not work here
+        if: failure() && github.event_name == 'schedule' && steps.parts.outputs.go == 'true'
+        run: gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Does not work with ${{ steps.parts.outputs.names }}" -f body="What went wrong is at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. The page stays as it was until this is put right."
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.go == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deployment.outputs.page_url }}" }
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

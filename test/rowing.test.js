@@ -4,9 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GigCrew } from '../src/race/rowing.js';
 import { Machine } from '../src/game/machine.js';
-import { createHull } from '../src/sea/hull.js';
-import { bearingOf, headingOf } from '../src/app/grid.js';
-import { GIGS } from '../src/boats/gigs/index.js';
+import { createHull } from '@scilly3d/world/src/sea/hull.js';
+import { bearingOf, headingOf } from '@scilly3d/world/src/app/grid.js';
+import { GIGS } from '@scilly3d/world/src/boats/gigs/index.js';
 
 const flat = { sample: (x, z, t, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0, depth: 20 }) };
 const gig = GIGS[0];
