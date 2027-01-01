@@ -6,6 +6,9 @@
 //     round a gig it is running up on. A gig's oars reach about 4 m each side, and where two gigs' oars overlap both
 //     hulls are pushed apart and both crews lose a part of their stroke, as when blades clash;
 //   - every gig is timed as her middle crosses the line.
+//
+// An entry marked `apart` rows alongside without being in the race: your own best row again, or a gig that keeps a pace (ghost.js). She touches nobody,
+// nobody gives way to her, and she has no place in the result.
 import * as THREE from 'three';
 import { GigCrew } from './rowing.js';
 import { headingTo } from '@scilly3d/world/src/app/grid.js';
@@ -15,17 +18,20 @@ const LINE_UP = 7, SET = 2.2; // s: coming up to the line, then "Get set"
 
 export class Race {
   // entries: [{ boat, machine, hull, player?, name? }]. The first is not special; `player` marks the rider's.
-  constructor({ course, sea, entries }) {
+  // from: metres down the course to start at.
+  constructor({ course, sea, entries, from = 0 }) {
     this.course = course; this.sea = sea;
     this.state = 'ready'; // ready, lining up, set, racing, done
     this.clock = 0; this.time = 0;
     this.events = []; // [{ type, text? }] since last taken
-    const gap = Math.min(course.def.start === 'berths' ? 14 : 22, (2 * course.pts[0].half) / Math.max(1, entries.length - 1));
-    this.boats = entries.map((e, i) => {
-      const off = (i - (entries.length - 1) / 2) * gap, lane = off / course.pts[0].half;
-      const p = course.at(-6, lane);
+    this.from = from - 6; this.paused = false;
+    const { half } = course.at(this.from), crews = entries.filter((e) => !e.apart), gap = Math.min(course.def.start === 'berths' ? 14 : 22, (2 * half) / Math.max(1, crews.length - 1));
+    const berth = (e) => (crews.indexOf(e) - (crews.length - 1) / 2) * gap, own = berth(crews.find((e) => e.player) ?? crews[0]); let n = own > 0 ? 1 : 0; // those apart lie either side of the player, the first of them towards the middle
+    this.boats = entries.map((e) => {
+      const off = e.apart ? own + (n++ % 2 ? -11 : 11) : berth(e), lane = off / half;
+      const p = course.at(this.from, lane);
       e.hull.place(p.x, p.z, headingTo(0, 0, p.tx, p.tz));
-      return { ...e, lane, s: -6, off, crew: new GigCrew(e.hull, e.boat, e.machine), finish: null, clash: 0, aim: { x: 0, z: 0 }, called: 0 };
+      return { ...e, lane, s: this.from, off, crew: new GigCrew(e.hull, e.boat, e.machine), finish: null, clash: 0, aim: { x: 0, z: 0 }, called: 0 };
     });
     this.player = this.boats.find((b) => b.player) ?? null;
     this.F = new THREE.Vector3(); this.P = new THREE.Vector3();
@@ -37,6 +43,7 @@ export class Race {
 
   // One frame's worth of what happens slowly: the start, the crews' machines, the marks, the finish.
   update(dt) {
+    if (this.paused) return;
     this.clock += dt;
     if (this.state === 'lining up' && this.clock > LINE_UP) { this.state = 'set'; this.clock = 0; this.emit('set', 'Get set…'); }
     else if (this.state === 'set' && this.clock > SET) {
@@ -52,6 +59,7 @@ export class Race {
   // One physics step for every gig. t: the sea's time. steer: the arrow keys' override of the player's cox.
   step(dt, t, steer = 0) {
     const racing = this.state === 'racing' || this.state === 'done';
+    if (this.paused) { for (const b of this.boats) b.hull.step(dt, this.sea, t); return; } // everyone rests on their oars
     if (racing) this.time += dt; // the clock runs on after the player is home, for the crews still coming
     this.#clashes(dt);
     for (const b of this.boats) {
@@ -66,14 +74,14 @@ export class Race {
         // Split the step where she crossed.
         b.finish = this.time - (dt * (b.s - this.course.length)) / Math.max(1e-6, b.s - was);
         this.emit('finish', b.boat.name);
-        if (b.player) { this.state = 'done'; this.emit('home'); }
+        if (b.player && !b.onward) { this.state = 'done'; this.emit('home'); }
       }
     }
   }
 
   // The crew keep her on the line until the start.
   #hold(b) {
-    const { hull } = b, home = this.course.at(-6, b.lane), k = hull.mass;
+    const { hull } = b, home = this.course.at(this.from, b.lane), k = hull.mass;
     this.F.set((home.x - hull.position.x) * k * 0.4 - hull.velocity.x * k * 0.9, 0, (home.z - hull.position.z) * k * 0.4 - hull.velocity.z * k * 0.9);
     hull.addForce(this.F, this.P.copy(hull.position));
     b.aim.x = home.x + home.tx * 60; b.aim.z = home.z + home.tz * 60;
@@ -89,7 +97,7 @@ export class Race {
     // Give way: slide the line sideways past a gig close ahead, or away from one alongside.
     let slide = 0;
     for (const o of this.boats) {
-      if (o === b) continue;
+      if (o === b || o.apart || b.apart) continue;
       const ds = o.s - b.s, d = b.off - o.off, near = REACH + 4 - Math.abs(d);
       if (near > 0 && ds > -7 && ds < 38) slide += (d >= 0 ? 1 : -1) * near * (ds > 7 ? 1.1 : 0.7);
     }
@@ -111,7 +119,7 @@ export class Race {
     const n = this.boats.length;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const a = this.boats[i], b = this.boats[j], ds = Math.abs(a.s - b.s), d = a.off - b.off;
-      if (ds > 8 || Math.abs(d) >= REACH) continue;
+      if (a.apart || b.apart || ds > 8 || Math.abs(d) >= REACH) continue;
       const deep = (REACH - Math.abs(d)) * (1 - ds / 9);
       a.clash = b.clash = Math.min(1, Math.max(a.clash, b.clash) + dt * deep * 1.5);
       if ((a.player || b.player) && deep > 1 && !(this.lastClash > this.time - 6)) { this.lastClash = this.time; this.emit('clash', 'Mind your oars!'); }
@@ -123,7 +131,7 @@ export class Race {
 
   // First to last: those home by time, the rest by how far they have come.
   order() {
-    return [...this.boats].sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.s - a.s);
+    return this.boats.filter((b) => !b.apart).sort((a, b) => (a.finish ?? Infinity) - (b.finish ?? Infinity) || b.s - a.s);
   }
 
   // Everyone's result now. A gig still rowing as the player finishes is given the time she would take at the average

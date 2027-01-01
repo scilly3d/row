@@ -13,24 +13,33 @@ import { Course, TRAINING } from '@scilly3d/world/src/scilly/courses.js';
 import { PacedCrew, fieldWatts, matchUp, seeded } from './race/field.js';
 import { Race } from './race/race.js';
 import { Crews, GigRig, kitFor } from './race/crew.js';
+import { GhostCrew, PaceCrew, bestOf, wattsFor } from './race/ghost.js';
 import { Marks } from './race/marks.js';
 import { createSpectators } from './race/spectators.js';
-import { hullColour, ordinal, raceStrip, resolve, resultHtml } from './race/ui.js';
+import { besideText, hullColour, ordinal, raceStrip, resolve, resultHtml } from './race/ui.js';
 import { bindControls } from './game/machine.js';
+import { idOf, outcome } from './game/keeper.js';
+import { awake } from './game/ui.js';
 import { WaterSound } from './game/sound.js';
 import { Workout } from '@scilly3d/machines/src/workout/engine.js';
-import { SESSIONS, planOf } from '@scilly3d/machines/src/workout/sessions.js';
+import { INTENSITY, SESSIONS, isYoung, planOf } from '@scilly3d/machines/src/workout/sessions.js';
 import { sessionPanel, summaryHtml, fmtTime } from '@scilly3d/machines/src/workout/ui.js';
 import { Coach } from '@scilly3d/machines/src/workout/coach.js';
+import { feelHtml } from '@scilly3d/machines/src/workout/history-ui.js';
+import { intensityAfter } from '@scilly3d/machines/src/workout/suggest.js';
+import { strokePanel } from '@scilly3d/machines/src/workout/stroke.js';
+import { beatZone, paceOf } from '@scilly3d/machines/src/workout/zones.js';
 import { where } from '@scilly3d/world/src/debug/fly.js';
-import { saveRiders, cleanRider, learnedSteady } from '@scilly3d/machines/src/workout/riders.js';
+import { saveRiders, cleanRider } from '@scilly3d/machines/src/workout/riders.js';
 
 const $ = (s) => document.querySelector(s);
+const FAINT = 0.42; // how much is seen of your own best row: a gig with nobody in her
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // From main.js: the switches, the menus and what was connected on them. atOnce: no menu is up. shoved(): what to row, if the rider has pressed Shove off already.
 // ready(begin): called once a row can start, with what starts one; or with null if it has.
-export async function start({ q, races, menu, riders, machine, machineLog, status, atOnce, shoved, ready }) {
+// link: what the machine's Bluetooth link does is told to link.changed(state) and each stroke to link.stroke().
+export async function start({ q, races, menu, riders, machine, machineLog, panel, log, keeper, strokes, beats, company, history, link, status, atOnce, shoved, ready }) {
   const has = (...k) => k.some((n) => q.has(n));
   q.delete('ship'); // the menu has it
   let voice = true;
@@ -60,7 +69,22 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
 
   let running = false, finished = false, rowed = 0;
   let workout = null, session = null, rider = null, coach = null, strip = null, lastDrive = machine.driveStart;
-  const sessionUi = sessionPanel($('#session'), () => workout?.skip());
+  // Held: the row stands still. 'lost': the machine's link went; 'back': it is there again and waits for a stroke; 'gone': it did not come back.
+  const pull = strokePanel($('#stroke')); // how each stroke is made
+  let held = null;
+  const live = () => running && !finished;
+  const hold = (why) => {
+    held = why; fleet.race.paused = !!why; $('#held').hidden = !why;
+    if (why) $('#held p').textContent = { lost: 'Lost the link to your machine. Trying to get it back…', back: 'Your machine is back. Pull a stroke to go on.', gone: 'Your machine did not come back.' }[why];
+    if (why !== 'lost') return;
+    keeper.copy(); machine.auto = false;
+  };
+  // A lost link stops the row where it is until the machine is back and a stroke is pulled, or the rider goes on without it.
+  link.changed = (s) => { if (s === 'reconnecting' && live()) hold('lost'); else if (s === 'connected' && held) hold('back'); else if (s === 'disconnected' && held) hold('gone'); };
+  link.stroke = () => { if (held === 'back') hold(null); };
+  $('#held button').addEventListener('click', () => hold(null));
+  $('#held .again').addEventListener('click', () => panel.open());
+  const sessionUi = sessionPanel($('#session'), () => workout?.skip()); $('#session .next').insertAdjacentHTML('beforebegin', '<div class="beside"></div>'); let frames = 0;
 
   // Put gigs on the water. pick: from raceMenu, or the same shape with a course of our own.
   const launch = async (pick, entries) => {
@@ -72,14 +96,17 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
       e.model = await loadBoat(e.boat, year);
       e.hull = createHull({ ...e.boat.dims, mass: e.boat.mass ?? 950 }); // kg with her crew; estimated unless she has her own
     }));
-    const race = new Race({ course, sea, entries });
+    const race = new Race({ course, sea, entries, from: pick.from ?? 0 });
     for (const b of race.boats) {
       b.rig = new GigRig(b.model);
-      scene.add(b.model); sea.addWake(b.hull);
+      scene.add(b.model); if (!b.faint) sea.addWake(b.hull);
     }
-    const crews = new Crews(race.boats.map((b) => ({ rig: b.rig, kit: kitFor(b.boat, year, hullColour(b.boat, year)) })));
+    const crewOf = (b) => ({ rig: b.rig, kit: kitFor(b.boat, year, hullColour(b.boat, year)) });
+    const there = race.boats.filter((b) => !b.faint);
+    const crews = new Crews(there.map(crewOf)); crews.boats = there;
     scene.add(crews.group);
-    const marks = pick.level ? new Marks(course, entries.length) : null;
+    for (const b of race.boats) if (b.faint) b.model.traverse((o) => { if (o.isMesh && o.name !== 'watermask') { o.material = Object.assign(o.material.clone(), { transparent: true, opacity: FAINT }); o.castShadow = false; } });
+    const marks = pick.level ? new Marks(course, there.length) : null;
     if (marks) scene.add(marks.group);
     const spectators = pick.level && q.get('launches') !== '0'
       ? await createSpectators({ year, today: ctx.year, lifeboats: ctx.lifeboats, course, gigs: race.boats, createHull, seed: pick.seed, level: pick.sea.tide.level, heightAt: geography.heightAt }) : null;
@@ -92,6 +119,13 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
     fleet = { race, crews, marks, spectators, player: race.player };
   };
 
+  // Who rows beside you: your best of this row again, or a gig that keeps a pace, as picked on the menu.
+  const alongside = async (with_, id, boat, handicap) => {
+    const out = [];
+    if (with_.best && (raced || !isYoung(rider.age))) { const e = bestOf(await log.entries(rider.id), id), t = e && await log.trace(e.id); if (t?.strokes.length > 5) out.push({ boat: { ...boat, name: 'Your best' }, machine: Object.assign(new GhostCrew(t.strokes), { handicap }), apart: true, faint: true }); }
+    if (with_.pace) out.push({ boat: { ...boat, name: 'Pace gig' }, machine: Object.assign(new PaceCrew(wattsFor(with_.pace), 24, () => (['rest', 'warm', 'cool'].includes(workout.block?.kind) ? machine : null)), { handicap }), apart: true });
+    return out;
+  };
   const beginRace = async (pick, who) => {
     rider = who.rider; voice = who.voice; raced = true;
     session = SESSIONS.find((x) => x.id === 'just-row');
@@ -104,46 +138,65 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
     const watts = fieldWatts(drawn.length, m.field, pick.seed);
     const entries = drawn.map((boat, i) => ({ boat, machine: new PacedCrew(watts[i], pick.seed + i * 17 + 1) }));
     entries.splice(Math.floor(rnd() * (entries.length + 1)), 0, { boat: pick.gig, machine, player: true });
+    entries.push(...await alongside(company.picked(), `race-${pick.course.id}`, pick.gig, m.handicap));
     await launch(pick, entries);
     workout = new Workout([{ kind: 'free', effort: null, label: pick.course.name }], { steadyWatts: rider.steadyWatts });
+    const course = { id: pick.course.id, name: `${pick.course.name} race` };
+    keeper.begin(workout, { rider: { ...rider }, session: { id: `race-${pick.course.id}` }, name: course.name, kind: 'race', voice, more: { course } });
     document.body.classList.add('in-race');
     strip = raceStrip($('#race')); $('#race').hidden = false;
     fleet.pick = pick;
     fleet.race.start();
   };
   // straight: from the address, which says what sea and what day. The menu has them for a race only.
-  const beginSession = async (c, straight = false) => {
+  // gig: another than the one picked. left: a row that was cut short, to go on with (keeper.js).
+  const beginSession = async (c, straight = false, gig = null, left = null) => {
     session = c.session; rider = c.rider; voice = c.voice !== false;
-    workout = new Workout(planOf(session, { warmup: c.warmup }), { steadyWatts: rider.steadyWatts, intensity: rider.intensity });
+    workout = left ? Workout.from(left.workout) : new Workout(planOf(session, { warmup: c.warmup }), { steadyWatts: rider.steadyWatts, intensity: rider.intensity });
+    keeper.begin(workout, { rider: { ...rider }, session, name: session.short ? `Today’s row: ${session.short.toLowerCase()}` : session.name, kind: 'session', voice, warmup: c.warmup }, left);
     coach = new Coach(say, { young: c.young });
     const picked = races.choice(), r = straight ? picked : resolve({ ...picked, course: 'nut-rock', gig: picked.gig.id, sea: 'light' });
-    await launch({ ...r, course: TRAINING, level: null }, [{ boat: r.gig, machine, player: true }]);
-    fleet.race.state = 'racing'; // no start to wait for
+    const boat = gig ?? r.gig;
+    await launch({ ...r, course: TRAINING, level: null }, [{ boat, machine, player: true }, ...(left ? [] : await alongside(company.picked(), idOf(session), boat, 1))]);
+    fleet.race.state = 'racing'; for (const b of fleet.race.boats) if (b.apart) b.machine.go(); // no start to wait for
   };
   // Once the menu is out of the way (main.js).
   const go = async (f) => {
     status('Rowing out…');
     await tick();
     await f();
-    $('#loading').hidden = true; $('#btn-end').hidden = false;
-    running = true;
+    $('#loading').hidden = true; $('#btn-end').hidden = $('#btn-stroke-coach').hidden = false;
+    running = true; awake(true);
   };
-  const finish = () => {
+  const finish = async () => {
     if (finished) return;
     finished = true;
-    workout.finish();
-    const extra = [], learnt = !raced && learnedSteady(rider, workout, session);
-    if (learnt) {
-      extra.push(`${rider.name}'s steady watts went up from ${learnt.from} to ${learnt.to}: you held more than your steady for ten minutes.`);
-      const r = riders.list.find((x) => x.id === rider.id);
-      if (r) { r.steadyWatts = learnt.to; saveRiders(riders); }
-    }
-    const { race, player, pick } = fleet, home = raced && player.finish !== null;
-    if (raced) $('#finish-title').textContent = home ? `${ordinal(race.order().indexOf(player) + 1)} in ${player.boat.name}` : 'Race given up';
+    awake(false); hold(null);
+    const whole = workout.done; workout.finish();
+    const { race, player, pick } = fleet, home = raced && player.finish !== null, place = race.order().indexOf(player) + 1;
+    if (raced) $('#finish-title').textContent = home ? `${ordinal(place)} in ${player.boat.name}` : 'Race given up';
     const title = raced ? `${pick.course.name}, ${pick.course.from} to ${pick.course.to}, ${pick.sea.measured ? '' : `${pick.sea.name.toLowerCase()}, `}${pick.tide === 'day' || pick.sea.measured ? `${dayWords(pick.sea)}, ` : ''}the gigs of ${year}. Tide: ${pick.sea.tideText.replace(/^At St Mary's now: /, '')}` : `${session.name}, ${(rowed / 1000).toFixed(2)} km over the ground.`;
-    $('#summary').innerHTML = (home ? resultHtml(race, year) : '') + summaryHtml(workout, title, machineLog.describe(), extra);
-    $('#finish').hidden = false;
-    $('#session').hidden = true; $('#race').hidden = true;
+    const show = (extra) => { $('#summary').innerHTML = (home ? resultHtml(race, year) : '') + summaryHtml(workout, title, machineLog.describe(), extra); };
+    show([]); $('#finish').hidden = false; $('#session').hidden = $('#race').hidden = $('#stroke').hidden = true; $('#again').disabled = true;
+    try {
+      const open = session.blocks.some((b) => b.kind === 'free'); // one that ends when the rider likes is always whole
+      const kept = await keeper.end(raced ? home : whole || open, raced ? { course: { id: pick.course.id, name: `${pick.course.name} race`, ...(home ? { time: Math.round(player.finish * 10) / 10, place, of: race.order().length, placeText: `${ordinal(place)} of ${race.order().length}` } : {}), level: pick.level.id, gig: player.boat.id, year } } : {});
+      const r = riders.list.find((x) => x.id === rider.id);
+      if (!kept.entry || !r) return;
+      show(outcome({ rider: r, ...kept, workout, session, raced })); saveRiders(riders);
+      const asks = !raced && workout.blocks.some((b) => b.effort), more = document.createElement('div'); more.className = 'after';
+      more.innerHTML = `<p><b>How was it?</b></p>${feelHtml(null)}<p class="note feel-said"></p><button type="button" class="all">All about this row</button>`;
+      $('#summary').append(more);
+      const was = r.intensity;
+      more.addEventListener('click', async (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (!b.dataset.feel) { $('#finish').hidden = true; history.open(r.id, 'rows', kept.entry.id, () => { $('#finish').hidden = false; }); return; }
+        for (const o of more.querySelectorAll('[data-feel]')) o.setAttribute('aria-pressed', o === b);
+        kept.entry.feel = b.dataset.feel; await log.change(kept.entry);
+        const to = asks && kept.entry.real ? intensityAfter({ intensity: was }, b.dataset.feel, INTENSITY) : null; r.intensity = to ?? was; saveRiders(riders);
+        more.querySelector('.feel-said').textContent = to === null ? 'Noted.' : `Your targets go ${to > was ? 'up' : 'down'} 5% from the next row, to ${to}%.`;
+      });
+    } finally { $('#again').disabled = false; }
   };
   $('#btn-end').addEventListener('click', () => { if (running) finish(); });
   $('#again').addEventListener('click', () => address.leave(atMenu()));
@@ -155,7 +208,7 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
   } else if (q.has('row')) { // a row that an address was copied from, by whoever rows here
     await go(() => (q.get('row') === 'race' ? beginRace(races.choice(), menu.choice()) : beginSession(menu.choice(), true)));
   }
-  const begin = ({ who, pick }) => go(() => (pick ? beginRace(pick, who) : beginSession(who)));
+  const begin = ({ who, pick, gig = null, left = null }) => go(() => (pick ? beginRace(pick, who) : beginSession(who, false, gig, left)));
   let asked = null;
   if (!atOnce) {
     asked = shoved();
@@ -165,7 +218,11 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
       await launch({ ...p, level: null }, [{ boat: p.gig, machine, player: true }]);
     }
   }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (live()) keeper.copy(); } else if (live()) awake(true); });
+  addEventListener('pagehide', () => { if (live()) keeper.copy(); });
 
+  $('#btn-stroke-coach').addEventListener('click', (e) => { const on = ($('#stroke').hidden = !$('#stroke').hidden); e.currentTarget.classList.toggle('on', !on); pull.update(strokes, machineLog.source !== 'none'); try { localStorage.setItem('scilly-gigs.stroke', on ? '' : '1'); } catch { /* private mode */ } });
+  try { if (localStorage.getItem('scilly-gigs.stroke')) $('#btn-stroke-coach').click(); } catch { /* private mode */ }
   const tip = new THREE.Vector3(), vel = new THREE.Vector3();
   let since = 0, place = 0, placeSaid = 0;
   const splashes = (b, was) => {
@@ -181,7 +238,8 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
   };
   const before = (dt) => {
     controls.update();
-    const { race, player } = fleet, live = running && !finished;
+    const { race, player } = fleet, rowing = live() && !held;
+    if (held && machine.driveStart !== lastDrive) { lastDrive = machine.driveStart; if (held !== 'lost') hold(null); } // somebody rows on without it
     if (running) race.update(dt);
     for (const e of race.take()) {
       if (e.type === 'line' || e.type === 'set' || e.type === 'mark' || e.type === 'clash') say(e.text, 'info');
@@ -190,11 +248,12 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
     }
     if (since > 0 && raced && (since += dt) > 5) { since = 0; finish(); }
     machine.update(dt);
-    if (live && race.state === 'racing') {
-      if (machine.driveStart !== lastDrive) { lastDrive = machine.driveStart; workout.stroke(); }
+    if (rowing && race.state === 'racing') {
+      const heard = { ...machineLog.latest, heartRate: beats() };
+      if (machine.driveStart !== lastDrive) { lastDrive = machine.driveStart; workout.stroke(); keeper.stroke(machine.power, heard); strokes.stroke(heard, machine.strokeRate); pull.update(strokes, machineLog.source !== 'none'); }
       const watts = machine.phase.rowing ? machine.power : 0;
-      workout.update(dt, watts);
-      if (coach) { coach.update(dt, workout, watts); sessionUi.update(workout, watts, machineLog.now()); }
+      workout.update(dt, watts); keeper.update(dt, heard, machine.strokeRate);
+      if (coach) { coach.update(dt, workout, watts, machine.strokeRate); sessionUi.update(workout, watts, machineLog.now(), machine.strokeRate); }
       if (raced) {
         const now = race.order().indexOf(player) + 1;
         if (now !== place && race.time > 20 && race.time - placeSaid > 12) { if (place && now < place) say(now === 1 ? 'You’re in front!' : `Up to ${ordinal(now)}!`, 'good'); place = now; placeSaid = race.time; }
@@ -205,7 +264,7 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
   const step = (dt, time) => {
     const { race, spectators, player: { hull, crew } } = fleet, { x, z } = hull.position;
     race.step(dt, time, running ? controls.steer : 0);
-    if (running && !finished && race.state === 'racing') rowed += Math.hypot(hull.position.x - x, hull.position.z - z);
+    if (live() && !held && race.state === 'racing') rowed += Math.hypot(hull.position.x - x, hull.position.z - z);
     spectators?.step(dt, sea, time, race.state === 'ready' || race.state === 'lining up' ? 0 : crew.speed);
   };
   // All that the gigs and their crews show, and the eye with them.
@@ -218,13 +277,13 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
       const near = b.hull.position.distanceToSquared(camera.position) < 200 * 200; // further off the blades cannot be told apart
       b.rig.pose(moving ? b.machine.phase : { phase: 0, rowing: false }, b.crew.rudder, near ? world.surface : null, dt);
       b.model.updateMatrixWorld();
-      splashes(b, was);
+      if (!b.faint) splashes(b, was);
     }
     for (const b of spectators?.boats ?? []) { b.model.position.copy(b.hull.position); b.model.quaternion.copy(b.hull.quaternion); }
     const view = VIEWS[controls.camera % VIEWS.length];
     marks?.update(sea, world.time);
     if (fly.on) fly.update(dt, world.ground); else cameras.update(dt, controls.camera, player.hull, player.model, world.ground);
-    crews.update(fly.on || view.who === undefined ? null : { gig: race.boats.indexOf(player), who: view.who }, q.has('shot') ? null : camera); // after the camera has moved. Tools may move it again, so they get every crew
+    crews.update(fly.on || view.who === undefined ? null : { gig: crews.boats.indexOf(player), who: view.who }, q.has('shot') ? null : camera); // after the camera has moved. Tools may move it again, so they get every crew
   };
   const written = () => {
     const { race, player } = fleet, { hull } = player, view = VIEWS[controls.camera % VIEWS.length];
@@ -232,11 +291,16 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
 
     $('#hud-time').textContent = fmtTime(raced ? player.finish ?? race.time : workout?.time ?? 0);
     $('#hud-knots').textContent = (Math.hypot(hull.velocity.x, hull.velocity.z) * 1.94384).toFixed(1);
+    $('#hud-pace').textContent = machine.phase.rowing && machine.power > 0 ? fmtTime(paceOf(machine.power)) : '–';
+    $('#hud-metres').textContent = Math.floor(workout?.metres ?? 0);
+    const bpm = beats(), zone = bpm && beatZone(bpm, rider ?? menu.rider, isYoung((rider ?? menu.rider).age));
+    $('#hud-heart').parentElement.hidden = !bpm; if (bpm) { $('#hud-heart').textContent = bpm; $('#hud-zone').textContent = `heart, ${zone.name}`; }
     $('#hud-spm').textContent = machine.strokeRate || '–';
     $('#hud-watts').textContent = machine.phase.rowing ? Math.round(machine.power) : '–';
     $('#hud-course').textContent = `${String(Math.round(bearingOf(hull.heading)) % 360).padStart(3, '0')}°`;
     $('#btn-auto').classList.toggle('on', machine.auto);
     $('#btn-cam').textContent = view.name;
+    if (live() && ++frames % 15 === 0) $(raced ? '#race .beside' : '#session .beside').textContent = besideText(race);
     if (strip && !finished) strip(race, year); // none until the crews are on the water
   };
   const named = () => [
@@ -274,6 +338,6 @@ export async function start({ q, races, menu, riders, machine, machineLog, statu
   const address = has('shot', 'bench') ? { leave: () => location.reload() } : keepAddress(q, asItIs);
   world.run({ before, tick: step, after, panel: written, get hull() { return fleet.player.hull; },
     afloat: () => ({ race: fleet.race, following: fleet.spectators?.boats.map((b) => b.boat.id) ?? [], launches: fleet.spectators?.boats.map((b) => b.hull) ?? [] }),
-  }, { machine, controls, get fleet() { return fleet; }, get hull() { return fleet.player.hull; }, finish, get workout() { return workout; } });
+  }, { machine, controls, get fleet() { return fleet; }, get hull() { return fleet.player.hull; }, finish, get workout() { return workout; }, log, strokes, hold, panel, machineLog });
   ready(asked || atOnce ? null : begin);
 }

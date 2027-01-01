@@ -2,12 +2,20 @@
 // so they come after it (row.js) and load behind the menu. Press Shove off before they are there and the row begins as soon as they are.
 import { readSwitches } from '@scilly3d/world/src/app/address.js';
 import { credits } from '@scilly3d/world/src/app/credits.js';
-import { raceMenu } from './race/ui.js';
-import { ConnectPanel, driveMachine } from '@scilly3d/machines/src/trainers/index.js';
+import { raceMenu, resolve } from './race/ui.js';
+import { ConnectPanel, SimulatedTrainer, driveMachine } from '@scilly3d/machines/src/trainers/index.js';
 import { Machine } from './game/machine.js';
+import { Keeper } from './game/keeper.js';
+import { resumeCard, withYou } from './game/ui.js';
 import { sessionMenu } from '@scilly3d/machines/src/workout/ui.js';
 import { MachineLog } from '@scilly3d/machines/src/workout/machine-log.js';
-import { loadRiders, saveRiders } from '@scilly3d/machines/src/workout/riders.js';
+import { Log, dayOf } from '@scilly3d/machines/src/workout/log.js';
+import { dailySession, dayDraw } from '@scilly3d/machines/src/workout/daily.js';
+import { historyPage } from '@scilly3d/machines/src/workout/history-ui.js';
+import { todayPanel } from '@scilly3d/machines/src/workout/today-ui.js';
+import { StrokeCoach } from '@scilly3d/machines/src/workout/stroke.js';
+import { isYoung } from '@scilly3d/machines/src/workout/sessions.js';
+import { cleanRider, loadRiders, saveRiders } from '@scilly3d/machines/src/workout/riders.js';
 
 const q = readSwitches(location), $ = (s) => document.querySelector(s);
 // The islands did not come, or something broke.
@@ -27,18 +35,44 @@ function start() {
 
   // A real machine over Bluetooth: each stroke it reports drives the crew, with its power.
   const machine = new Machine(), machineLog = new MachineLog();
-  const panel = new ConnectPanel({ onTrainer: (t) => {
+  const strokes = new StrokeCoach(), link = { changed() {}, stroke() {} }; // link: row.js hears through it
+  const heart = { bpm: 0, at: -Infinity }; // from a belt of its own
+  const beats = () => (performance.now() - heart.at < 10000 ? heart.bpm : machineLog.latest.heartRate ?? 0);
+  const use = (t) => {
     driveMachine(t, machine);
     machineLog.use(t);
     t.on('sample', (s) => machineLog.sample(s));
-  } });
+    t.on('curve', (c) => strokes.curveOf(c));
+    t.on('state', (s) => link.changed(s));
+    t.on('stroke', () => link.stroke());
+  };
+  const panel = new ConnectPanel({ onTrainer: use, onHeart: (belt) => belt.on('sample', (s) => { if (s.heartRate) Object.assign(heart, { bpm: s.heartRate, at: performance.now() }); }) });
   for (const id of ['#btn-connect', '#intro-connect']) $(id).addEventListener('click', () => panel.open());
+  if (q.has('sim')) { const t = new SimulatedTrainer({ power: +(q.get('watts') ?? 180), rate: +(q.get('spm') ?? 24) }); panel.trainer = t; use(t); t.connect(); } // a pretend rower, for trying things
 
-  const riders = loadRiders();
-  const menu = sessionMenu($('#session-menu'), riders, saveRiders, (ok) => { $('#start').disabled = !ok; }, q.has('session') ? { session: q.get('session'), warmup: !q.has('nowarm') } : null);
+  // Who rows, what they have rowed, and what to row today.
+  const riders = loadRiders(), log = new Log(), keeper = new Keeper({ log, machineLog, kept: !q.has('go') });
+  let today = null, menu = null;
+  const racing = () => $('#intro').classList.contains('racing');
+  const company = withYou($('#with-you'), { log, races, racing, session: () => menu.picked });
+  const about = (r) => { today?.draw(r); if (menu) company.draw(r); };
+  menu = sessionMenu($('#session-menu'), riders, saveRiders, (ok) => { $('#start').disabled = !ok; }, q.has('session') ? { session: q.get('session'), warmup: !q.has('nowarm') } : null, about);
+  const history = historyPage($('#history'), { log, riders, save: saveRiders });
+  const daily = (r) => dailySession(dayOf(Date.now()), isYoung(r.age));
+  const gigOfDay = () => { const { fleet } = resolve({ ...races.picked(), year: new Date().getFullYear() }); return fleet[Math.floor(dayDraw(dayOf(Date.now()), 2) * fleet.length)]; };
+  today = todayPanel($('#today'), {
+    log, riders, onRider: (id) => menu.setRider(id),
+    onHistory: (r, tab) => { $('#intro').hidden = true; history.open(r.id, tab, null, () => { menu.refresh(); $('#intro').hidden = false; }); },
+    onSession: (s) => { menu.pick(s); shoveOff({ who: menu.choice() }); },
+    more: (r) => { const d = daily(r); return `<div class="advice"><p><b>${d.name}</b> 15 minutes in ${gigOfDay().name}, the same for everyone today.</p><button type="button" data-do="daily">Row it</button></div>`; },
+    onMore: () => { menu.pick(daily(menu.rider)); shoveOff({ who: menu.choice(), gig: gigOfDay() }); },
+  });
+  about(menu.rider);
+  for (const m of ['#session-menu', '#race-menu']) $(m).addEventListener('click', () => company.draw(menu.rider));
   for (const b of document.querySelectorAll('#mode button')) b.addEventListener('click', () => {
     $('#intro').classList.toggle('racing', b.dataset.mode === 'race');
     for (const o of document.querySelectorAll('#mode button')) o.setAttribute('aria-pressed', o === b);
+    company.draw(menu.rider);
   });
   if (q.get('mode') === 'train') $('#mode [data-mode=train]').click();
 
@@ -48,18 +82,29 @@ function start() {
   // How the islands are coming along: under the button while the menu is up, and on a card of its own once the rider has shoved off.
   const status = (t) => { $('#load-status').textContent = t; if (!$('#behind').hidden) $('#behind').textContent = t; };
   // Before the islands are there, Shove off puts up the loading card and row.js begins as soon as it can.
+  // what: { who, pick } for a race, { who, gig?, left? } for a session.
   let begin = null, asked = null;
-  $('#start').addEventListener('click', () => {
+  const shoveOff = (what) => {
     if (asked) return;
-    asked = { who: menu.choice(), pick: $('#intro').classList.contains('racing') ? races.choice() : null };
+    asked = what;
     $('#loading').hidden = false; $('#intro').hidden = true;
     begin?.(asked).catch(failed);
-  });
+  };
+  $('#start').addEventListener('click', () => shoveOff({ who: menu.choice(), pick: racing() ? races.choice() : null }));
+  // A row that was cut short: go on with it, keep what there is, or not.
+  const look = async () => {
+    const left = await keeper.left();
+    if (left === undefined) { setTimeout(() => { if (!asked) look(); }, 10000); return; }
+    if (!left || asked) return;
+    const { session, rider, voice, warmup } = left.about, who = riders.list.find((r) => r.id === rider.id) ?? cleanRider(rider);
+    resumeCard($('#resume'), left, { onGo: () => shoveOff({ who: { session, rider: who, voice, warmup, young: isYoung(who.age) }, left }), onKeep: async () => { await keeper.keep(left); about(menu.rider); }, onDrop: () => log.clearNow() });
+  };
+  if (!atOnce) look();
   // Pressed while the gig behind the menu was being put out: too late for row.js to see.
   const ready = (b) => { $('#behind').hidden = true; begin = b; if (b && asked) b(asked).catch(failed); };
 
   // A moment for the menu to be drawn before the heavy part is read.
-  setTimeout(() => import('./row.js').then(({ start: row }) => row({ q, races, menu, riders, machine, machineLog, status, atOnce, shoved: () => asked, ready })).catch(failed), 50);
+  setTimeout(() => import('./row.js').then(({ start: row }) => row({ q, races, menu, riders, machine, machineLog, panel, log, keeper, strokes, beats, company, history, link, status, atOnce, shoved: () => asked, ready })).catch(failed), 50);
 }
 
 if (!window.__gone) try { start(); } catch (e) { failed(e); } // __gone: on the way to the explorer (index.html)
