@@ -23,6 +23,7 @@ import { cleanRider, loadRiders, saveRiders, tidyRiders } from '@scilly3d/machin
 const q = readSwitches(location), $ = (s) => document.querySelector(s);
 // The islands did not come, or something broke.
 const failed = (e) => {
+  if (globalThis.__kept) { globalThis.__kept.failed(e); return; } // says so, with a button to try again (world/src/store/page.js)
   console.error(e);
   window.__error = e.message;
   for (const s of ['#load-status', '#behind']) $(s).textContent = `Could not start: ${e.message}. Reload the page to try again.`;
@@ -121,7 +122,8 @@ async function start() {
   const ready = (b) => { $('#behind').hidden = true; begin = b; if (b && asked) b(asked).catch(failed); };
 
   // A moment for the menu to be drawn before the heavy part is read.
-  setTimeout(() => import('./row.js').then(({ start: row }) => row({ q, races, menu, riders, machine, machineLog, panel, log, keeper, strokes, beats, company, history, link, status, atOnce, shoved: () => asked, ready })).catch(failed), 50);
+  const { heavy = async () => {}, load = (get) => get() } = globalThis.__kept ?? {}; // on a published page: fetched with the bar going, and again if it breaks off
+  setTimeout(() => heavy().then(() => load(() => import('./row.js'))).then(({ start: row }) => row({ q, races, menu, riders, machine, machineLog, panel, log, keeper, strokes, beats, company, history, link, status, atOnce, shoved: () => asked, ready })).catch(failed), 50);
 }
 
 if (!window.__gone) start().catch(failed); // __gone: on the way to the explorer (index.html)
