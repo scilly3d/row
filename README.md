@@ -3,7 +3,8 @@
 **Scilly Gigs:** race six-oared pilot gigs round the Isles of Scilly on a rowing machine. Play it at <https://scilly3d.github.io/row/>.
 
 It works with a Concept2 rower (PM5) and other Bluetooth machines, in Chrome on an Android phone or a computer, and without a machine from the keyboard or the screen.
-There are five races, on real courses with real tides, in any year from 1963, against the gigs of that year; and training sessions by time, distance or intervals.
+There are five races, on real courses with real tides, in any year from 1963, against the gigs of that year; and training sessions by time, distance, intervals or stroke rate.
+Every row is kept for its rider, with their weeks, bests, training zones, plans, and a file of it for Strava. Your own best row and a gig at a set pace can row beside you.
 
 ## Playing
 
@@ -21,6 +22,7 @@ Switches go in the address after `?` or `#`, joined by `&`:
 | `sea=live`, `calm`, `light`, `fresh`, `rough`; `tide=now`, `low`, `mid`, `high`, `day`; `date=`, `time=HH:MM` | the weather, tide and sun |
 | `cam=0..3`, `fly=x,y,z,yaw,pitch` | the view |
 | `auto`, `watts=`, `spm=` | rows by itself |
+| `sim` | a pretend rowing machine |
 | `detail=0.5..2.8`, `dpr=1`, `fps`, `bench` | how finely it is drawn, and how fast it runs |
 
 ## Working on it
@@ -39,8 +41,8 @@ After `npm install SOMETHING`, run `npm run setup`, as npm takes the links to th
 |---|---|
 | `index.html`, `src/main.js` | the page and its start screen, which loads first |
 | `src/row.js` | the race or training on the water, and its result: loaded with the islands while the start screen is up |
-| `src/race/` | rowing, crews, opponents, the cox, the views and the race menu. Where each course comes from: [docs/races.md](docs/races.md) |
-| `src/game/` | strokes from a machine, the keyboard or the screen, and the sound of the water on the hull |
+| `src/race/` | rowing, crews, opponents, gigs that row beside you, the cox, the views and the race menu. Where each course comes from: [docs/races.md](docs/races.md) |
+| `src/game/` | strokes from a machine, the keyboard or the screen; keeping each row, and taking up one that was cut short; the sound of the water on the hull |
 | [world](https://github.com/scilly3d/world) | the islands, sea, sky and boats |
 | [machines](https://github.com/scilly3d/machines) | exercise machines, sessions and riders |
 | [data](https://github.com/scilly3d/data) | the models and the map, fetched by the page as it runs |
@@ -48,7 +50,7 @@ After `npm install SOMETHING`, run `npm run setup`, as npm takes the links to th
 
 Every pull request is tested. A merge to main is published. New versions of world and machines are looked for every quarter of an hour, tested, noted in `parts.json` and published; one that fails opens an issue here instead.
 
-Riders, own sessions and settings are kept in the browser and sent nowhere.
+Riders, their rows, own sessions and settings are kept in the browser and sent nowhere.
 
 ## Licence
 

@@ -13,14 +13,23 @@ if (/[?&#]around(?=[=&#]|$)/.test(location.search + location.hash)) { window.__g
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./node_modules/@scilly3d/world/src/app/page.css">
+<link rel="stylesheet" href="./node_modules/@scilly3d/machines/src/workout/history.css">
 <style>
 #hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
 .stat { background: rgba(12, 28, 42, 0.62); backdrop-filter: blur(6px); border-radius: 10px; padding: 6px 12px 7px; min-width: 76px; }
 .stat b { display: block; font: 700 28px/1 'Barlow Condensed', system-ui, sans-serif; letter-spacing: 0.01em; }
-.stat span { font-size: 13px; opacity: 0.75; }
+.stat span { font-size: 13px; opacity: 0.75; } .stat span i { font-style: normal; } .stat[hidden] { display: none; }
+#stroke { position: fixed; right: 12px; top: 50%; transform: translateY(-50%); width: 218px; background: rgba(12, 28, 42, 0.72); backdrop-filter: blur(6px); border-radius: 12px; padding: 10px 12px; pointer-events: none; font-size: 13px; }
+#stroke[hidden], #held[hidden], #resume[hidden] { display: none; } #stroke svg { width: 100%; display: block; } #stroke path { fill: none; stroke-width: 2.5; stroke-linejoin: round; } #stroke .now { stroke: #7cc4ff; fill: rgba(124, 196, 255, .22); } #stroke .was { stroke: rgba(247, 244, 236, .55); stroke-dasharray: 4 4; stroke-width: 1.5; }
+#stroke .nums { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0; } #stroke .nums b { display: block; font-size: 24px; line-height: 1; } #stroke p { margin: 4px 0 0; } #stroke .say { font-weight: 600; font-size: 15px; } #stroke .none:empty { display: none; }
+body:has(:is(#stroke, #held):not([hidden])) :is(#btn-sound, #btn-photo) { display: none; }
+#held { position: fixed; inset: 0; z-index: 35; display: grid; place-content: center; justify-items: center; gap: 12px; background: rgba(8, 20, 32, .6); text-align: center; padding: 20px; } #held p { font: 700 30px/1.15 'Barlow Condensed', sans-serif; margin: 0; max-width: 460px; } #held div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+#resume { background: #fbe6da; border-radius: 12px; padding: 10px 14px 12px; margin: 10px 0; } #resume b { display: block; } #resume p { margin: 0 0 8px; }
+#with-you { order: 2; } #with-you[hidden], #with-you [hidden] { display: none; } #summary .after { border-top: 1px solid #ddd9cc; margin-top: 10px; padding-top: 6px; } #summary .all { background: #fff; color: var(--ink); border: 2px solid #cfd0c8; font: 600 16px Barlow, sans-serif; min-height: 44px; margin-bottom: 14px; }
 #hud-course { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 14px; font: 700 22px/1 'Barlow Condensed', sans-serif; text-shadow: 0 1px 6px rgba(0,0,0,.6); pointer-events: none; }
 #controls { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; pointer-events: none; }
 #controls .group { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
+#controls .side { flex-direction: column; align-items: flex-start; }
 #btn-stroke { width: 112px; height: 112px; border-radius: 50%; background: var(--orange); border: 0; font: 700 22px 'Barlow Condensed', sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
 #btn-stroke:active { transform: scale(0.95); }
 #finish-time { font: 700 72px/1 'Barlow Condensed', sans-serif; color: var(--orange); }
@@ -36,7 +45,7 @@ if (/[?&#]around(?=[=&#]|$)/.test(location.search + location.hash)) { window.__g
 #session .big { font: 700 44px/1 'Barlow Condensed', sans-serif; }
 #session .tgt { font: 600 15px Barlow, sans-serif; margin-top: 2px; }
 #session .tgt b { font: 700 20px 'Barlow Condensed', sans-serif; padding: 0 6px; border-radius: 6px; }
-#session .low b { background: #2f6fd6; } #session .ok b { background: #2e9d5a; } #session .high b { background: var(--orange); }
+#session .low > b { background: #2f6fd6; } #session .ok > b { background: #2e9d5a; } #session .high > b { background: var(--orange); }
 #session .next { font-size: 13px; opacity: .75; margin-top: 4px; }
 #intro .opts input[type=text] { width: 130px; font: 600 16px Barlow, sans-serif; padding: 6px; border: 2px solid #cfd0c8; border-radius: 8px; }
 #intro .hint, #summary .note { font-size: 14px; opacity: .8; margin: 4px 0 6px; }
@@ -69,6 +78,8 @@ if (/[?&#]around(?=[=&#]|$)/.test(location.search + location.hash)) { window.__g
 #race { position: fixed; top: max(10px, env(safe-area-inset-top)); right: 12px; width: min(330px, 44vw); background: rgba(12, 28, 42, 0.62); backdrop-filter: blur(6px); border-radius: 10px; padding: 8px 12px 12px; pointer-events: none; }
 #race .place { display: flex; align-items: baseline; gap: 8px; } #race .place b { font-size: 40px; line-height: 1; } #race .place span { opacity: .75; }
 #race .gap { font-size: 14px; margin: 3px 0 11px; min-height: 1.4em; }
+.beside { font-size: 14px; font-weight: 600; margin-top: 3px; } .beside:empty { display: none; } #race .beside { margin: -7px 0 11px; }
+#race .line .apart { background: none !important; border: 2px solid #fff; }
 #race .track { height: 4px; background: rgba(247,244,236,.35); border-radius: 2px; padding: 0 6px; } #race .line { position: relative; height: 4px; }
 #race .line i { position: absolute; top: -3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; border: 1px solid rgba(255,255,255,.7); }
 #race .line .you { width: 14px; height: 14px; top: -5px; margin-left: -7px; border: 3px solid var(--orange); z-index: 1; }
@@ -88,7 +99,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
 #summary th, #summary td { text-align: right; padding: 3px 4px; border-bottom: 1px solid #ddd9cc; }
 #summary th:first-child, #summary td:first-child { text-align: left; }
 #summary .tot { font: 700 30px 'Barlow Condensed', sans-serif; color: var(--orange); }
-@media (max-width: 600px) { .stat { min-width: 62px; padding: 5px 9px; } .stat b { font-size: 23px; } #hud-course { top: auto; bottom: 150px; right: 14px; } }
+@media (max-width: 600px) { #hud { right: 12px; gap: 5px; flex-wrap: nowrap; } .stat { flex: 1 1 0; min-width: 0; padding: 5px 4px 6px 7px; } .stat.wide, .stat span i { display: none; } .stat b { font-size: 23px; } .stat span { font-size: 11.5px; white-space: nowrap; overflow: hidden; display: block; } #stroke { width: 176px; top: 46%; } #hud-course { top: auto; bottom: 150px; right: 14px; } }
 @media (max-width: 600px) { #race { top: calc(max(10px, env(safe-area-inset-top)) + 62px); left: 12px; right: 12px; width: auto; } #btn-stroke { width: 88px; height: 88px; } #controls { padding: 0 10px; gap: 6px; } #controls .group { gap: 6px; } .small { padding: 0 8px; min-width: 48px; font-size: 13px; } }
 @media (max-height: 460px) { #btn-stroke { width: 84px; height: 84px; } .stat b { font-size: 22px; } .stat { min-width: 58px; padding: 5px 9px; } #race .place b { font-size: 30px; } }
 </style>
@@ -97,17 +108,22 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
 <div id="view"></div>
 <div id="hud">
   <div class="stat"><b id="hud-time" class="num">0:00</b><span>time</span></div>
-  <div class="stat"><b id="hud-knots" class="num">0.0</b><span>knots</span></div>
-  <div class="stat"><b id="hud-spm" class="num">–</b><span>strokes/min</span></div>
+  <div class="stat"><b id="hud-pace" class="num">–</b><span>/500 m</span></div>
+  <div class="stat"><b id="hud-metres" class="num">0</b><span>metres</span></div>
+  <div class="stat wide"><b id="hud-knots" class="num">0.0</b><span>knots</span></div>
+  <div class="stat"><b id="hud-spm" class="num">–</b><span>strokes<i>/min</i></span></div>
   <div class="stat"><b id="hud-watts" class="num">–</b><span>watts</span></div>
+  <div class="stat" hidden><b id="hud-heart" class="num">–</b><span id="hud-zone">heart</span></div>
 </div>
 <div id="hud-course"></div>
 <div id="session" hidden></div>
 <div id="race" hidden></div>
+<div id="stroke" hidden></div>
+<div id="held" hidden><p></p><div><button type="button">Go on without it</button><button type="button" class="again">Connect again</button></div></div>
 <div id="callout" aria-live="polite"></div>
 <button id="btn-photo" title="Take a photo of this view (P)" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg>Take a photo</button>
 <div id="controls">
-  <div class="group"><button id="btn-end" class="small" hidden>End</button></div>
+  <div class="group side"><button id="btn-stroke-coach" class="small" hidden>Strokes</button><button id="btn-end" class="small" hidden>End</button></div>
   <div class="group">
     <button id="btn-connect" class="small">Connect</button>
     <button id="btn-cam" class="small">View</button>
@@ -120,13 +136,17 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
   <div class="tag">
     <h1>Scilly Gigs</h1>
     <p>Row a six-oared pilot gig in the Isles of Scilly. You give the power; the cox steers.</p>
+    <div id="resume" hidden></div>
+    <div id="today"></div>
     <div id="mode"><button type="button" data-mode="race" aria-pressed="true">Race</button><button type="button" data-mode="train" aria-pressed="false">Train</button></div>
     <div id="session-menu"></div>
     <div id="race-menu"></div>
+    <div id="with-you"></div>
     <details class="credits"></details>
     <div class="go"><button id="start">Shove off</button><button id="intro-connect" class="small">Connect a machine</button><p id="behind" role="status">Fetching the islands…</p></div>
   </div>
 </div>
+<div id="history" class="card" hidden></div>
 <div id="finish" class="card" hidden>
   <div class="tag"><h1 id="finish-title">Easy all</h1><div id="summary"></div><button id="again">Row again</button></div>
 </div>

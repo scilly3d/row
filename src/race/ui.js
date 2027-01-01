@@ -93,7 +93,7 @@ export function raceMenu(el, given = null) {
   tw.addEventListener('change', () => { c.trueWatts = tw.checked; draw(); });
   draw();
   return {
-    draw, sea: () => c.sea,
+    draw, sea: () => c.sea, picked: () => c, // as it stands, for a look that changes nothing
     // What is picked, as switches for the address: only what differs from a first visit.
     address() {
       const { course: race, trueWatts, ...o } = c, own = Object.fromEntries(['year', 'gig', 'level', 'others', 'sea', 'tide', 'date', 'time', 'lifeboats', 'ship'].filter((k) => o[k] && o[k] !== fresh[k]).map((k) => [k, o[k]]));
@@ -112,21 +112,24 @@ export function resolve({ course, year, gig, level, others, sea, trueWatts, date
   return { course: courseById(course), year: +year, gig: [...fleet, ...trainingIn(+year)].find((b) => b.id === gig) ?? fleet[0], fleet, level: levelById(level), others: +others, sea: conditionsFor(seaOf(sea), { year: THIS_YEAR, date, time, tide }), tide, lifeboats, ship, trueWatts: !!trueWatts };
 }
 
+// Gaps in boat lengths, as a cox would call them.
+const inLengths = (m, { boat }) => { const n = Math.round((m / boat.dims.length) * 2) / 2; return n < 0.5 ? 'level' : `${n} length${n === 1 ? '' : 's'}`; };
+// How you stand against the gigs that row apart from the race: your own best, or one holding a pace.
+export const besideText = ({ boats, player, state, time }) => (state !== 'racing' || time < 5 ? '' : boats.filter((b) => b.apart).map((b) => { const by = inLengths(Math.abs(b.s - player.s), player); return `${b.boat.name} ${by === 'level' ? 'level' : `${by} ${b.s > player.s ? 'ahead' : 'behind'}`}`; }).join(' · '));
+
 // The strip shown while racing: your place, what is left, the gap, and every gig along the course.
 export function raceStrip(el) {
-  el.innerHTML = '<div class="place"><b class="num"></b><span></span></div><div class="gap"></div><div class="track"><div class="line"></div></div>';
+  el.innerHTML = '<div class="place"><b class="num"></b><span></span></div><div class="gap"></div><div class="beside"></div><div class="track"><div class="line"></div></div>';
   const place = el.querySelector('b'), of = el.querySelector('span'), gap = el.querySelector('.gap'), line = el.querySelector('.line');
   let dots = null;
   return (race, year) => {
     const { player } = race, L = race.course.length;
-    if (!dots) dots = race.boats.map((b) => { const i = document.createElement('i'); i.style.background = hullColour(b.boat, year); if (b.player) i.className = 'you'; line.append(i); return i; });
+    if (!dots) dots = race.boats.map((b) => { const i = document.createElement('i'); i.style.background = hullColour(b.boat, year); if (b.player) i.className = 'you'; if (b.apart) i.className = 'apart'; line.append(i); return i; });
     race.boats.forEach((b, i) => { dots[i].style.left = `${Math.max(0, Math.min(100, (100 * b.s) / L))}%`; });
     const o = race.order(), at = o.indexOf(player);
     place.textContent = ordinal(at + 1); of.textContent = `of ${o.length}`;
     const left = `${Math.max(0, Math.ceil((L - player.s) / 10) * 10)} m to go`;
-    // Gaps in boat lengths, as a cox would call them.
-    const len = player.boat.dims.length, ahead = o[at - 1], behind = o[at + 1];
-    const lengths = (m) => { const n = Math.round((m / len) * 2) / 2; return n < 0.5 ? 'level' : `${n} length${n === 1 ? '' : 's'}`; };
+    const ahead = o[at - 1], behind = o[at + 1], lengths = (m) => inLengths(m, player);
     const who = race.state !== 'racing' || race.time < 5 ? '' : ahead ? `${ahead.boat.name} ahead, ${lengths(ahead.s - player.s)}` : behind ? `${behind.boat.name} behind, ${lengths(player.s - behind.s)}` : '';
     gap.textContent = [left, who].filter(Boolean).join(' · ');
   };
