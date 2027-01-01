@@ -1,6 +1,5 @@
 // The rowing: races and training in the gigs. The islands and the sea come from the world repository, which knows nothing of any race,
 // and the machines and sessions from the machines repository.
-import '@scilly3d/world/src/app/carry.js'; // first, before anything reads what is saved
 import * as THREE from 'three';
 import { TODAY, callout, createWorld, takeShip } from '@scilly3d/world/src/app/world.js';
 import { bearingOf } from '@scilly3d/world/src/app/grid.js';
