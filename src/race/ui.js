@@ -1,12 +1,12 @@
 // The race's own screens: choosing a race, the strip shown while racing, and the result.
-import { TIDES, conditionsFor } from '../sea/when.js';
-import { liveNow, seaOf, weathers } from '../sea/choice.js';
-import { BOATS, inService, liveryFor } from '../boats/catalogue.js';
-import { SCILLONIANS } from '../boats/scillonians/index.js';
-import { COURSES, courseById } from './courses.js';
+import { TIDES, conditionsFor } from '@scilly3d/world/src/sea/when.js';
+import { liveNow, seaOf, weathers } from '@scilly3d/world/src/sea/choice.js';
+import { BOATS, inService, liveryFor } from '@scilly3d/world/src/boats/catalogue.js';
+import { SCILLONIANS } from '@scilly3d/world/src/boats/scillonians/index.js';
+import { COURSES, courseById } from '@scilly3d/world/src/scilly/courses.js';
 import { LEVELS, levelById } from './field.js';
-import { CONDITIONS, describe } from '../sea/index.js';
-import { VISITORS } from '../scenery/lifeboat.js';
+import { CONDITIONS, describe } from '@scilly3d/world/src/sea/index.js';
+import { VISITORS } from '@scilly3d/world/src/scenery/lifeboat.js';
 
 const STORE = 'scilly-gigs.race', SAVED = 3; // saves before 2 knew no live sea, and those before 3 had one lifeboat out unless asked for more
 const FIRST = 1963; // racing between the islands' gigs came back in the early 1960s (docs/races.md)

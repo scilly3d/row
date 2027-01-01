@@ -1,12 +1,12 @@
 // The boats that follow the race: the ferries and launches that were working that year (src/boats/), driven by an
 // engine and a helm that keep them abreast of the gigs, outside the course and in water deep enough for them.
 import * as THREE from 'three';
-import { boatsIn } from '../boats/catalogue.js';
-import { loadBoat } from '../boats/load.js';
-import { board } from '../boats/ferries/passengers.js';
+import { boatsIn } from '@scilly3d/world/src/boats/catalogue.js';
+import { loadBoat } from '@scilly3d/world/src/boats/load.js';
+import { board } from '@scilly3d/world/src/boats/ferries/passengers.js';
 import { seeded } from './field.js';
-import { wrap } from '../app/grid.js';
-import { aroundLifeboat } from '../scenery/lifeboat.js';
+import { wrap } from '@scilly3d/world/src/app/grid.js';
+import { aroundLifeboat } from '@scilly3d/world/src/scenery/lifeboat.js';
 
 export async function createSpectators({ year, today = year, lifeboats, course, gigs, createHull, count = 4, seed = 1, level = 0, heightAt }) {
   const rnd = seeded(seed * 31 + year), all = boatsIn(year, ['ferry', 'pleasure']);

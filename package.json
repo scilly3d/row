@@ -1,0 +1,19 @@
+{
+  "name": "@scilly3d/row",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Scilly Gigs: race pilot gigs round the Isles of Scilly on a rowing machine, in the browser.",
+  "license": "MIT",
+  "scripts": {
+    "setup": "node tools/setup.mjs",
+    "postinstall": "node tools/setup.mjs",
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}

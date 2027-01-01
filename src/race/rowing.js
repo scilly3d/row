@@ -8,7 +8,7 @@
 //   - the force acts level, at the thole pins on the centreline, so rowing alone never turns the boat;
 //   - the cox steers by rudder only: a side force at the stern that grows with speed through the water.
 import * as THREE from 'three';
-import { wrap } from '../app/grid.js';
+import { wrap } from '@scilly3d/world/src/app/grid.js';
 
 export const CREW = 6;
 export const EFFICIENCY = 0.7; // share of the crew's power that drives the hull; estimated

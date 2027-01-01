@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { COURSES, TRAINING, Course, courseById } from '../src/race/courses.js';
-import { fromGrid } from '../src/app/grid.js';
+import { COURSES, TRAINING, Course, courseById } from '@scilly3d/world/src/scilly/courses.js';
+import { fromGrid } from '@scilly3d/world/src/app/grid.js';
 import { LEVELS, PacedCrew, fieldWatts, matchUp, CLUB } from '../src/race/field.js';
 import { Race } from '../src/race/race.js';
-import { createHull } from '../src/sea/hull.js';
-import { GIGS } from '../src/boats/gigs/index.js';
-import { Heights } from '../src/scilly/heights.js';
+import { createHull } from '@scilly3d/world/src/sea/hull.js';
+import { GIGS } from '@scilly3d/world/src/boats/gigs/index.js';
+import { Heights } from '@scilly3d/world/src/scilly/heights.js';
 import { fleetIn, resolve, trainingIn } from '../src/race/ui.js';
-import { LOWEST, conditionsFor, raceDay } from '../src/sea/when.js';
-import { CONDITIONS } from '../src/sea/conditions.js';
-import { sunAt } from '../src/sea/sun.js';
+import { LOWEST, conditionsFor, raceDay } from '@scilly3d/world/src/sea/when.js';
+import { CONDITIONS } from '@scilly3d/world/src/sea/conditions.js';
+import { sunAt } from '@scilly3d/world/src/sea/sun.js';
 
 const flat = { sample: (x, z, t, o = {}) => Object.assign(o, { y: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0, depth: 20 }) };
 
@@ -23,7 +23,7 @@ test('each course is as long as it is said to be', () => {
 });
 
 test('every course has water under it at the lowest tide raced on, right across', async () => {
-  const map = await Heights.load(async (name) => new Response(await readFile(new URL(`../public/scilly/${name}`, import.meta.url))));
+  const map = await Heights.load(async (name) => new Response(await readFile(new URL(`../../data/public/scilly/${name}`, import.meta.url))));
   const NEEDS = 0.5; // m: a gig's draught with a little to spare
   for (const def of [...COURSES, TRAINING]) {
     const c = new Course(def), once = def === TRAINING ? c.length / 6 : c.length;

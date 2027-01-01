@@ -8,7 +8,7 @@
 //   - every gig is timed as her middle crosses the line.
 import * as THREE from 'three';
 import { GigCrew } from './rowing.js';
-import { headingTo } from '../app/grid.js';
+import { headingTo } from '@scilly3d/world/src/app/grid.js';
 
 export const REACH = 9; // m between two gigs' centrelines at which their blades touch; estimated from 14 ft oars
 const LINE_UP = 7, SET = 2.2; // s: coming up to the line, then "Get set"
