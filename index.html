@@ -50,7 +50,6 @@ if (/[?&#]around(?=[=&#]|$)/.test(location.search + location.hash)) { window.__g
 #intro .tag { max-width: 600px; padding-bottom: 0; }
 #intro .go { position: sticky; bottom: 0; background: var(--foam); padding: 10px 0 18px; display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 #intro .go button { width: auto; } #intro .go #intro-connect { background: transparent; color: var(--ink); border: 2px solid #cfd0c8; font: 600 15px Barlow, sans-serif; }
-#intro .go #just-fly { grid-column: 1 / -1; min-height: 48px; background: var(--deep); font-size: 20px; }
 #mode { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 14px 0 4px; border-bottom: 3px solid #ddd9cc; }
 #mode button { width: auto; min-height: 44px; background: none; color: var(--ink); border: 0; border-bottom: 3px solid transparent; margin-bottom: -3px; border-radius: 0; font: 700 22px 'Barlow Condensed', sans-serif; opacity: .6; backdrop-filter: none; }
 #mode button[aria-pressed="true"] { border-color: var(--orange); opacity: 1; }
@@ -76,6 +75,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
 #summary .result { font-size: 16px; } #summary .result td:nth-child(2), #summary .result th:nth-child(2) { text-align: left; }
 #summary .result i { display: inline-block; width: 22px; height: 10px; border-radius: 2px 2px 6px 2px; margin-right: 8px; border: 1px solid rgba(0,0,0,.25); }
 #summary .result .you { font-weight: 700; background: #fbe6da; }
+#race-menu .water summary { min-height: 44px; display: flex; align-items: center; gap: 6px; margin-top: 10px; cursor: pointer; font-weight: 600; } #race-menu .water summary::before { content: '▸'; color: var(--orange); } #race-menu .water[open] summary::before { content: '▾'; } #race-menu .water summary b { font-weight: 400; }
 #race-menu .when[hidden] { display: none; } #race-menu .when { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 2px; font-size: 15px; } #race-menu .when input { font: 600 16px Barlow, sans-serif; padding: 6px; border: 2px solid #cfd0c8; border-radius: 8px; background: #fff; color: var(--ink); } #race-menu .when input:disabled { opacity: .55; }
 #start:disabled { opacity: .4; }
 #intro .chips button.del { border-style: dashed; opacity: .7; }
@@ -114,7 +114,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
     <button id="btn-stroke">ROW</button>
   </div>
 </div>
-<div id="loading" class="card"><div class="tag"><h1>Scilly Gigs</h1><p id="load-status">Loading…</p><a id="skip-to-fly" class="wide" href="../explore/">I just want to fly around!</a></div></div>
+<div id="loading" class="card"><div class="tag"><h1>Scilly Gigs</h1><p id="load-status">Loading…</p></div></div>
 <div id="intro" class="card racing" hidden>
   <div class="tag">
     <h1>Scilly Gigs</h1>
@@ -123,7 +123,7 @@ body.in-race #hud-course { display: none; } body.in-race #session { display: non
     <div id="session-menu"></div>
     <div id="race-menu"></div>
     <details class="credits"></details>
-    <div class="go"><button id="start">Shove off</button><button id="intro-connect" class="small">Connect a machine</button><button id="just-fly">I just want to fly around!</button></div>
+    <div class="go"><button id="start">Shove off</button><button id="intro-connect" class="small">Connect a machine</button></div>
   </div>
 </div>
 <div id="finish" class="card" hidden>

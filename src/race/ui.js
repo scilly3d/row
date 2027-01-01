@@ -2,13 +2,11 @@
 import { TIDES, conditionsFor } from '@scilly3d/world/src/sea/when.js';
 import { liveNow, seaOf, weathers } from '@scilly3d/world/src/sea/choice.js';
 import { BOATS, inService, liveryFor } from '@scilly3d/world/src/boats/catalogue.js';
-import { SCILLONIANS } from '@scilly3d/world/src/boats/scillonians/index.js';
 import { COURSES, courseById } from '@scilly3d/world/src/scilly/courses.js';
 import { LEVELS, levelById } from './field.js';
 import { CONDITIONS, describe } from '@scilly3d/world/src/sea/index.js';
-import { VISITORS } from '@scilly3d/world/src/scenery/lifeboat.js';
 
-const STORE = 'scilly-gigs.race', SAVED = 3; // saves before 2 knew no live sea, and those before 3 had one lifeboat out unless asked for more
+const STORE = 'scilly-gigs.race', SAVED = 4; // saves before 2 knew no live sea. The lifeboats and the Scillonian are only for the address (lifeboats=, ship=): their settings are in the explorer
 const FIRST = 1963; // racing between the islands' gigs came back in the early 1960s (docs/races.md)
 const THIS_YEAR = new Date().getFullYear();
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -23,22 +21,28 @@ export const trainingIn = (year) => realGigs().filter((b) => b.training && inSer
 export const hullColour = (b, year) => liveryFor(b, year)?.colours?.hull ?? '#e9e4d6';
 const bottomColour = (b, year) => liveryFor(b, year)?.colours?.bottom ?? hullColour(b, year);
 
+// What the menu says of the gig picked. The builder's own place is after the comma in the catalogue: 'Tom Chudleigh, St Mary's'.
+export function aboutGig(gig) {
+  if (gig.training) return `${gig.name}: ${gig.notes}`;
+  const [who, ...place] = (gig.builder ?? '').split(', '), by = who && ` by ${who}${place.length ? ` of ${place.join(', ')}` : ''}`;
+  const made = gig.built || by ? `built${gig.built ? ` in ${gig.built}` : ''}${by}. ` : '';
+  return `${gig.name}: ${made}${gig.island ? `${made ? 'Her' : 'her'} home is ${gig.island}.` : ''}`.trim();
+}
+
 // Builds the menu. choice() gives { course, year, gig, level, others, sea, trueWatts }.
 // given: what the address asks for, by the names of address(), in place of what was picked last. It is saved only once something is picked.
 export function raceMenu(el, given = null) {
   const fresh = { course: 'nut-rock', year: THIS_YEAR, gig: 'dolphin', level: 'fair', others: 7, sea: 'live', tide: 'now', lifeboats: 'all', ship: 'today', trueWatts: false };
   let c = { ...fresh }, picked = !given;
   if (given) { const { race: course = c.course, true: tw, others = 7, ...more } = given; Object.assign(c, more, { course, saved: SAVED, others: Math.max(1, Math.round(+others) || 7), year: +given.year || c.year, trueWatts: tw !== undefined }); }
-  else try { const old = JSON.parse(localStorage.getItem(STORE) || '{}'); if (!(old.saved >= 2) && !CONDITIONS[old.sea]?.measured) delete old.sea; if (!(old.saved >= 3)) delete old.lifeboats; c = { ...c, ...old, saved: SAVED }; if (c.lifeboats !== 'all') c.lifeboats = 'today'; } catch { /* a bad save: start afresh */ }
+  else try { const old = JSON.parse(localStorage.getItem(STORE) || '{}'); if (!(old.saved >= 2) && !CONDITIONS[old.sea]?.measured) delete old.sea; c = { ...c, ...old, saved: SAVED, lifeboats: fresh.lifeboats, ship: fresh.ship }; } catch { /* a bad save: start afresh */ }
   el.innerHTML = `<h2>Race</h2><div class="chips course"></div><p class="blurb"></p>
     <h2>Year of the gigs and launches</h2><div class="year"><b class="num"></b><input type="range" min="${FIRST}" max="${THIS_YEAR}" aria-label="Year"></div><p class="hint fleet"></p>
-    <h2>Your gig</h2><div class="gigs"></div><p class="hint trainers">Training gigs</p><div class="gigs training"></div><p class="hint about"></p>
+    <h2>Your gig</h2><p class="hint about"></p><div class="gigs"></div><p class="hint trainers">Training gigs</p><div class="gigs training"></div>
     <h2>The other crews</h2><div class="chips level"></div><p class="hint lvl"></p>
-    <h2>Sea</h2><div class="chips sea"></div><p class="hint now"></p>
+    <details class="water"><summary>Sea and tide: <b></b></summary><div class="chips sea"></div><p class="hint now"></p>
     <h2>Tide</h2><div class="chips tides"></div>
-    <div class="when"><label>Day <input type="date" class="date" min="${FIRST}-01-01" max="${THIS_YEAR}-12-31"></label><label>Start <input type="time" class="time" step="600"></label></div><p class="hint tide"></p>
-    <h2>Lifeboats in the harbour</h2><div class="chips lifeboats"></div><p class="hint boats"></p>
-    <h2>Scillonian</h2><div class="chips ships"></div><p class="hint ship"></p>
+    <div class="when"><label>Day <input type="date" class="date" min="${FIRST}-01-01" max="${THIS_YEAR}-12-31"></label><label>Start <input type="time" class="time" step="600"></label></div><p class="hint tide"></p></details>
     <div class="opts"><label>Crews against you <input type="number" class="others" min="1" max="11"></label>
     <label><input type="checkbox" class="true"> True watts, no handicap</label></div>`;
   const $ = (q) => el.querySelector(q);
@@ -53,18 +57,13 @@ export function raceMenu(el, given = null) {
     $('.fleet').textContent = `${fleet.length} gig${fleet.length === 1 ? '' : 's'} on Scilly in ${c.year}. The islands stay as they are today.`;
     const paints = (list) => list.map((b) => `<button type="button" data-gig="${b.id}" aria-pressed="${b === gig}" style="--paint:${hullColour(b, c.year)};--bottom:${bottomColour(b, c.year)}"><i></i>${esc(b.name)}</button>`).join('');
     $('.gigs').innerHTML = paints(fleet); $('.training').innerHTML = paints(trainers); $('.trainers').hidden = !trainers.length;
-    $('.about').textContent = gig?.training ? gig.notes : gig ? [gig.built && `Built ${gig.built}`, gig.builder && `by ${gig.builder}`].filter(Boolean).join(' ') + (gig.island ? `. ${gig.island}.` : '') : '';
+    $('.about').textContent = gig ? aboutGig(gig) : '';
     $('.level').innerHTML = chips(LEVELS, levelById(c.level).id, 'level');
     $('.lvl').textContent = c.trueWatts ? 'Everyone rows on true watts: a club crew holds about 200 W each.' : levelById(c.level).blurb;
     $('.sea').innerHTML = chips(weathers(), c.sea, 'sea');
     const live = liveNow(); $('.now').textContent = c.sea !== 'live' ? '' : live ? describe(live) : live === null ? 'Asking the Met Office…' : 'The Met Office could not be reached, so it is a light breeze for now.';
     $('.tides').innerHTML = chips(TIDES, c.tide, 'tide');
-    $('.lifeboats').innerHTML = chips([{ id: 'all', name: 'All of them' }, { id: 'today', name: 'Today’s' }], c.lifeboats, 'lifeboats');
-    const there = VISITORS.filter((b) => b.chance === 1);
-    $('.boats').textContent = c.lifeboats === 'all' ? `St Mary’s own boats together: ${[...new Set(there.map((b) => (b.title === 'Henry Dundas' ? 'four called Henry Dundas' : b.title)).reverse())].join(', ')} and The Whiteheads. ${there.at(-1).title} came in ${there.at(-1).from}.` : 'The Whiteheads, on her mooring.';
-    const present = SCILLONIANS.find((b) => inService(b, THIS_YEAR)), picked = SCILLONIANS.find((b) => b.id === c.ship && b !== present) ?? present, ran = picked.service[0];
-    $('.ships').innerHTML = chips(SCILLONIANS.map((b) => (b === present ? { id: 'today', name: 'Today’s' } : b)), picked === present ? 'today' : picked.id, 'ship');
-    $('.ship').textContent = `${picked.name}${picked === present ? '' : ran.to ? `, on the run from ${ran.from} to ${ran.to}` : `, due on the run in ${ran.from}`}. She lies at St Mary’s Quay during a race, and comes in while you train.`;
+    $('.water b').textContent = `${weathers().find((w) => w.id === c.sea)?.name ?? ''}, ${TIDES.find((t) => t.id === c.tide)?.name ?? ''}`;
     const day = resolve(c).sea;
     $('.when').hidden = c.tide !== 'day';
     date.value = day.date; time.value = day.time; date.disabled = time.disabled = !!day.measured;

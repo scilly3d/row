@@ -8,7 +8,7 @@ import { Race } from '../src/race/race.js';
 import { createHull } from '@scilly3d/world/src/sea/hull.js';
 import { GIGS } from '@scilly3d/world/src/boats/gigs/index.js';
 import { Heights } from '@scilly3d/world/src/scilly/heights.js';
-import { fleetIn, resolve, trainingIn } from '../src/race/ui.js';
+import { aboutGig, fleetIn, resolve, trainingIn } from '../src/race/ui.js';
 import { LOWEST, conditionsFor, raceDay } from '@scilly3d/world/src/sea/when.js';
 import { CONDITIONS } from '@scilly3d/world/src/sea/conditions.js';
 import { sunAt } from '@scilly3d/world/src/sea/sun.js';
@@ -162,4 +162,10 @@ test('the menu can put out any Scillonian, and else today\'s', () => {
 test('training gigs are yours to choose but never race against you', () => {
   const names = trainingIn(2026).map((b) => b.name); assert.deepEqual(names, ['Tearaway', 'Trenya']);
   for (const b of trainingIn(2026)) { assert.equal(b.island, "St Mary's"); assert.ok(!fleetIn(2026).includes(b)); }
+});
+
+test('the menu names the gig that it tells of, and says whose place is whose', () => {
+  const of = (id) => aboutGig([...fleetIn(2026), ...trainingIn(2026)].find((g) => g.id === id));
+  assert.equal(of('dolphin'), "Dolphin: built in 1969 by Tom Chudleigh of St Mary's. Her home is St Martin's.");
+  assert.match(of('tearaway'), /^Tearaway: .*not found/);
 });

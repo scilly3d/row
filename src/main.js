@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TODAY, callout, createWorld, takeShip } from '@scilly3d/world/src/app/world.js';
 import { bearingOf } from '@scilly3d/world/src/app/grid.js';
-import { addressOf, keepAddress, readSwitches } from '@scilly3d/world/src/app/address.js';
+import { keepAddress, readSwitches } from '@scilly3d/world/src/app/address.js';
 import { credits } from '@scilly3d/world/src/app/credits.js';
 import { createHull } from '@scilly3d/world/src/sea/index.js';
 import { seaId } from '@scilly3d/world/src/sea/choice.js';
@@ -300,12 +300,6 @@ async function start() {
   };
   if (q.has('fly')) { fly.begin(q.get('fly').split(',').map(Number)); if (q.has('pace')) fly.pace(+q.get('pace')); }
   const address = has('shot', 'bench') ? { leave: () => location.reload() } : keepAddress(q, asItIs);
-  // Flying round has a site of its own, ../explore/. It opens in the weather and with the boats picked here, which are here again on coming back.
-  $('#just-fly').addEventListener('click', () => {
-    races.choice(); const { sea: weather, tide, date, time, year: gigs, lifeboats, ship } = races.address();
-    location.assign(`../explore/?${addressOf(q, { sea: weather, tide, date, time, year: gigs, lifeboats, ship })}`);
-  });
-  $('#skip-to-fly').hidden = true;
   world.run({ before, tick: step, after, panel: written, get hull() { return fleet.player.hull; },
     afloat: () => ({ race: fleet.race, following: fleet.spectators?.boats.map((b) => b.boat.id) ?? [], launches: fleet.spectators?.boats.map((b) => b.hull) ?? [] }),
   }, { machine, controls, get fleet() { return fleet; }, get hull() { return fleet.player.hull; }, finish, get workout() { return workout; } });
