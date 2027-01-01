@@ -37,7 +37,8 @@ After `npm install SOMETHING`, run `npm run setup`, as npm takes the links to th
 
 | Part | What |
 |---|---|
-| `index.html`, `src/main.js` | the page: start screen, race, training, results |
+| `index.html`, `src/main.js` | the page and its start screen, which loads first |
+| `src/row.js` | the race or training on the water, and its result: loaded with the islands while the start screen is up |
 | `src/race/` | rowing, crews, opponents, the cox, the views and the race menu. Where each course comes from: [docs/races.md](docs/races.md) |
 | `src/game/` | strokes from a machine, the keyboard or the screen, and the sound of the water on the hull |
 | [world](https://github.com/scilly3d/world) | the islands, sea, sky and boats |
