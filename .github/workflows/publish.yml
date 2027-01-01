@@ -1,5 +1,5 @@
-# Tests and builds row, and publishes it at https://scilly3d.github.io/row/ when main changes or a part it is built from has a new version, which it looks for
-# every quarter of an hour. A new version that fails the tests is not published: an issue says so, and it is not tried again until that issue is closed or a newer one comes.
+# Tests and builds row, and publishes it at https://scilly3d.github.io/row/ when main changes or a part it is built from has a new version. World starts it then;
+# it also looks every quarter of an hour, when GitHub runs the timer. A new version that fails the tests is not published: an issue says so, and it is not tried again until that issue is closed or a newer one comes.
 # Needs Settings > Pages > Source set to "GitHub Actions".
 name: Check and publish
 
@@ -55,8 +55,9 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with: { path: row/dist }
       - name: Say that the new versions do not work here
-        if: failure() && github.event_name == 'schedule' && steps.parts.outputs.go == 'true'
-        run: gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Does not work with ${{ steps.parts.outputs.names }}" -f body="What went wrong is at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. The page stays as it was until this is put right."
+        if: failure() && contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && steps.parts.outputs.go == 'true'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '.[].title' | grep -qxF "Does not work with ${{ steps.parts.outputs.names }}" || gh api "repos/$GITHUB_REPOSITORY/issues" -f title="Does not work with ${{ steps.parts.outputs.names }}" -f body="What went wrong is at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. The page stays as it was until this is put right."
 
   deploy:
     needs: build

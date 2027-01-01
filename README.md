@@ -51,7 +51,7 @@ After `npm install SOMETHING`, run `npm run setup`, as npm takes the links to th
 | [data](https://github.com/scilly3d/data) | the models and the map, fetched by the page as it runs |
 | `parts.json` | the versions of world and machines it is built from |
 
-Every pull request is tested. A merge to main is published. New versions of world and machines are looked for every quarter of an hour, tested, noted in `parts.json` and published; one that fails opens an issue here instead.
+Every pull request is tested. A merge to main is published. World starts a run when it has a new version: the newest world and machines are tested, noted in `parts.json` and published; one that fails opens an issue here instead.
 
 Profiles, their rows, own sessions and settings are kept in the browser and sent nowhere.
 
