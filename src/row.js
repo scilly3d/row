@@ -19,6 +19,8 @@ import { createSpectators } from './race/spectators.js';
 import { besideText, hullColour, ordinal, raceStrip, resolve, resultHtml } from './race/ui.js';
 import { bindControls } from './game/machine.js';
 import { idOf, outcome } from './game/keeper.js';
+import * as journeys from './game/journeys.js';
+import { addRace, seasonCrews, standing as seasonSays, tableHtml } from './game/season.js';
 import { awake } from './game/ui.js';
 import { WaterSound } from './game/sound.js';
 import { Workout } from '@scilly3d/machines/src/workout/engine.js';
@@ -86,11 +88,18 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
   $('#held .again').addEventListener('click', () => panel.open());
   const sessionUi = sessionPanel($('#session'), () => workout?.skip()); $('#session .next').insertAdjacentHTML('beforebegin', '<div class="beside"></div>'); let frames = 0;
 
+  // A journey round the islands, when this row is a piece of one: { id, before: metres of it done when the row began, from: where on the course that is }.
+  let way = null, wayKept = -Infinity;
+  const onWay = () => {
+    const r = riders.list.find((x) => x.id === rider.id) ?? rider;
+    journeys.setRowed(r, way.id, way.before + Math.max(0, fleet.player.s - way.from)); if (r !== rider) rider.app = r.app; if (!(workout.time - wayKept < 5)) { wayKept = workout.time; saveRiders(riders); } // so that a closed page loses little
+  };
+
   // Put gigs on the water. pick: from raceMenu, or the same shape with a course of our own.
   const launch = async (pick, entries) => {
     year = ctx.raceYear = pick.year; ctx.lifeboats = pick.lifeboats;
     if (JSON.stringify(pick.sea) !== JSON.stringify(sea.conditions)) await sea.setConditions(pick.sea);
-    const course = new Course(pick.course); ctx.course = pick.level ? course : null; // the kayakers keep out of a race's way
+    const course = new Course(pick.course); if (pick.calls) course.calls = pick.calls; ctx.course = pick.level ? course : null; // the kayakers keep out of a race's way
     await world.ships({ sea: pick.sea, which: pick.ship, racing: !!pick.level });
     await Promise.all(entries.map(async (e) => {
       e.model = await loadBoat(e.boat, year);
@@ -135,8 +144,8 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
     const rest = pick.fleet.filter((b) => b !== pick.gig), rnd = seeded(pick.seed);
     const drawn = rest.length ? rest.map((b) => [rnd(), b]).sort((a, b) => a[0] - b[0]).map(([, b]) => b).slice(0, pick.others)
       : Array.from({ length: pick.others }, (_, i) => ({ ...pick.gig, id: `${pick.gig.id}-${i + 2}`, name: `${pick.gig.name} ${i + 2}` })); // only until the real gigs are in
-    const watts = fieldWatts(drawn.length, m.field, pick.seed);
-    const entries = drawn.map((boat, i) => ({ boat, machine: new PacedCrew(watts[i], pick.seed + i * 17 + 1) }));
+    const watts = fieldWatts(drawn.length, m.field, pick.seed), crews = pick.season ? seasonCrews(pick.season, rider, pick.trueWatts) : drawn.map((boat, i) => ({ boat, watts: watts[i] }));
+    const entries = crews.map(({ boat, watts: w }, i) => ({ boat, machine: new PacedCrew(w, pick.seed + i * 17 + 1) }));
     entries.splice(Math.floor(rnd() * (entries.length + 1)), 0, { boat: pick.gig, machine, player: true });
     entries.push(...await alongside(company.picked(), `race-${pick.course.id}`, pick.gig, m.handicap));
     await launch(pick, entries);
@@ -153,11 +162,13 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
   const beginSession = async (c, straight = false, gig = null, left = null) => {
     session = c.session; rider = c.rider; voice = c.voice !== false;
     workout = left ? Workout.from(left.workout) : new Workout(planOf(session, { warmup: c.warmup }), { steadyWatts: rider.steadyWatts, intensity: rider.intensity });
-    keeper.begin(workout, { rider: { ...rider }, session, name: session.short ? `Today’s row: ${session.short.toLowerCase()}` : session.name, kind: 'session', voice, warmup: c.warmup }, left);
+    const id = left ? left.about.more?.journey?.id : journeys.picked(rider)?.id, trip = id ? journeys.courseFor(rider, id) : null;
+    way = trip && { id, before: journeys.progress(rider, id).rowed, from: trip.from };
+    keeper.begin(workout, { ...(way && { more: { journey: { id, name: trip.course.name } } }), rider: { ...rider }, session, name: session.short ? `Today’s row: ${session.short.toLowerCase()}` : session.name, kind: 'session', voice, warmup: c.warmup }, left);
     coach = new Coach(say, { young: c.young });
     const picked = races.choice(), r = straight ? picked : resolve({ ...picked, course: 'nut-rock', gig: picked.gig.id, sea: 'light' });
     const boat = gig ?? r.gig;
-    await launch({ ...r, course: TRAINING, level: null }, [{ boat, machine, player: true }, ...(left ? [] : await alongside(company.picked(), idOf(session), boat, 1))]);
+    await launch({ ...r, course: TRAINING, ...trip, level: null }, [{ boat, machine, player: true }, ...(left ? [] : await alongside(company.picked(), idOf(session), boat, 1))]);
     fleet.race.state = 'racing'; for (const b of fleet.race.boats) if (b.apart) b.machine.go(); // no start to wait for
   };
   // Once the menu is out of the way (main.js).
@@ -172,7 +183,7 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
     if (finished) return;
     finished = true;
     awake(false); hold(null);
-    const whole = workout.done; workout.finish();
+    const whole = workout.done; workout.finish(); if (way) { wayKept = -Infinity; onWay(); }
     const { race, player, pick } = fleet, home = raced && player.finish !== null, place = race.order().indexOf(player) + 1;
     if (raced) $('#finish-title').textContent = home ? `${ordinal(place)} in ${player.boat.name}` : 'Race given up';
     const title = raced ? `${pick.course.name}, ${pick.course.from} to ${pick.course.to}, ${pick.sea.measured ? '' : `${pick.sea.name.toLowerCase()}, `}${pick.tide === 'day' || pick.sea.measured ? `${dayWords(pick.sea)}, ` : ''}the gigs of ${year}. Tide: ${pick.sea.tideText.replace(/^At St Mary's now: /, '')}` : `${session.name}, ${(rowed / 1000).toFixed(2)} km over the ground.`;
@@ -180,11 +191,13 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
     show([]); $('#finish').hidden = false; $('#session').hidden = $('#race').hidden = $('#stroke').hidden = true; $('#again').disabled = true;
     try {
       const open = session.blocks.some((b) => b.kind === 'free'); // one that ends when the rider likes is always whole
-      const kept = await keeper.end(raced ? home : whole || open, raced ? { course: { id: pick.course.id, name: `${pick.course.name} race`, ...(home ? { time: Math.round(player.finish * 10) / 10, place, of: race.order().length, placeText: `${ordinal(place)} of ${race.order().length}` } : {}), level: pick.level.id, gig: player.boat.id, year } } : {});
+      const kept = await keeper.end(raced ? home : whole || open, raced ? { course: { id: pick.course.id, name: `${pick.course.name} race`, ...(home ? { time: Math.round(player.finish * 10) / 10, place, of: race.order().length, placeText: `${ordinal(place)} of ${race.order().length}` } : {}), level: pick.level.id, gig: player.boat.id, year } } : way ? { journey: { id: way.id, metres: Math.round(Math.max(0, player.s - way.from)) } } : {});
       const r = riders.list.find((x) => x.id === rider.id);
-      if (!kept.entry || !r) return;
-      show(outcome({ rider: r, ...kept, workout, session, raced })); saveRiders(riders);
+      if (!kept.entry || !r) { if (way) show([journeys.outcomeText(rider, way.id, way.before)]); return; }
+      const season = home && pick.season ? addRace(r, pick.course.id, race) : null;
+      show([...(season ? [`Season: ${seasonSays(r)}`] : []), ...(way ? [journeys.outcomeText(r, way.id, way.before)] : []), ...outcome({ rider: r, ...kept, workout, session, raced })]); saveRiders(riders);
       const asks = !raced && workout.blocks.some((b) => b.effort), more = document.createElement('div'); more.className = 'after';
+      if (way) $('#summary').insertAdjacentHTML('beforeend', journeys.mapSvg(r, way.id)); if (season) $('#summary').insertAdjacentHTML('beforeend', tableHtml(season, { young: isYoung(r.age) }));
       more.innerHTML = `<p><b>How was it?</b></p>${feelHtml(null)}<p class="note feel-said"></p><button type="button" class="all">All about this row</button>`;
       $('#summary').append(more);
       const was = r.intensity;
@@ -203,6 +216,7 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
   if (q.has('go')) {
     const age = +(q.get('age') ?? 0);
     const who = { rider: cleanRider({ name: 'Test', age, steadyWatts: q.get('steady') ?? 150, intensity: q.get('int') ?? 100 }), voice: false, young: age > 0 && age < 14 };
+    if (q.has('journey')) { journeys.pick(who.rider, q.get('journey')); journeys.setRowed(who.rider, q.get('journey'), +(q.get('from') ?? 0)); }
     if (q.has('race')) await go(() => beginRace(races.choice(), who));
     else await go(() => beginSession({ ...who, session: SESSIONS.find((x) => x.id === q.get('session')) ?? SESSIONS[0], warmup: !q.has('nowarm') }, true));
   } else if (q.has('row')) { // a row that an address was copied from, by whoever rows here
@@ -218,8 +232,9 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
       await launch({ ...p, level: null }, [{ boat: p.gig, machine, player: true }]);
     }
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (live()) keeper.copy(); } else if (live()) awake(true); });
-  addEventListener('pagehide', () => { if (live()) keeper.copy(); });
+  const keep = () => { keeper.copy(); if (way) { wayKept = -Infinity; onWay(); } };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (live()) keep(); } else if (live()) awake(true); });
+  addEventListener('pagehide', () => { if (live()) keep(); });
 
   $('#btn-stroke-coach').addEventListener('click', (e) => { const on = ($('#stroke').hidden = !$('#stroke').hidden); e.currentTarget.classList.toggle('on', !on); pull.update(strokes, machineLog.source !== 'none'); try { localStorage.setItem('scilly-gigs.stroke', on ? '' : '1'); } catch { /* private mode */ } });
   try { if (localStorage.getItem('scilly-gigs.stroke')) $('#btn-stroke-coach').click(); } catch { /* private mode */ }
@@ -300,7 +315,7 @@ export async function start({ q, races, menu, riders, machine, machineLog, panel
     $('#hud-course').textContent = `${String(Math.round(bearingOf(hull.heading)) % 360).padStart(3, '0')}°`;
     $('#btn-auto').classList.toggle('on', machine.auto);
     $('#btn-cam').textContent = view.name;
-    if (live() && ++frames % 15 === 0) $(raced ? '#race .beside' : '#session .beside').textContent = besideText(race);
+    if (live() && ++frames % 15 === 0) { if (way) onWay(); $(raced ? '#race .beside' : '#session .beside').textContent = [way && journeys.nextText(rider, way.id), besideText(race)].filter(Boolean).join(' · '); }
     if (strip && !finished) strip(race, year); // none until the crews are on the water
   };
   const named = () => [

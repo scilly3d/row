@@ -31,7 +31,7 @@ export class Race {
       const off = e.apart ? own + (n++ % 2 ? -11 : 11) : berth(e), lane = off / half;
       const p = course.at(this.from, lane);
       e.hull.place(p.x, p.z, headingTo(0, 0, p.tx, p.tz));
-      return { ...e, lane, s: this.from, off, crew: new GigCrew(e.hull, e.boat, e.machine), finish: null, clash: 0, aim: { x: 0, z: 0 }, called: 0 };
+      return { ...e, lane, s: this.from, off, crew: new GigCrew(e.hull, e.boat, e.machine), finish: null, clash: 0, aim: { x: 0, z: 0 }, called: course.calls.filter((c) => c.s < this.from).length };
     });
     this.player = this.boats.find((b) => b.player) ?? null;
     this.F = new THREE.Vector3(); this.P = new THREE.Vector3();

@@ -52,6 +52,16 @@ The [St Mary's club's 2009 fixtures and results](https://scillygigs.blogspot.com
 | Jubilee Cup | Nut Rock to New Grimsby | not yet |
 | Rose Bowl, Island Hotel, Scillonian Club, Yacht Club | Triangle | not yet: its marks are not published anywhere I found |
 
+## A season in the game
+
+The five courses in the order of the menu, in the same gig, against the same crews. Each crew is as strong all season, give or take 3% a race. With eight gigs a win is worth 8 points and the last home gets 1; level on
+points, the better places count. This is made up for the game: I found no source for how the islands scored a season. Under 14 there are no points, and a season is finished by rowing all five.
+
+## The journeys
+
+Six rings that begin and end off St Mary's Quay (world's `src/scilly/journeys.js`). No race runs on them. They were drawn by a search over the seabed map, and world's tests check that there is half a metre under the gig at the
+lowest tide, 14 m each side, and that they keep 20 m from the moored boats. The places the cox calls are OpenStreetMap's. What counts is how far the gig goes over the ground, not the machine's metres.
+
 ## History
 
 - Racing between Scilly and Newquay grew up in the early 1960s; Bonnet came back to the islands in 1963
