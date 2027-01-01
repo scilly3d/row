@@ -7,6 +7,8 @@ import { ConnectPanel, SimulatedTrainer, driveMachine } from '@scilly3d/machines
 import { Machine } from './game/machine.js';
 import { Keeper } from './game/keeper.js';
 import { resumeCard, withYou } from './game/ui.js';
+import { journeysTab, nextText, picked as journeyOf, whereMenu } from './game/journeys.js';
+import { seasonCard, seasonPick, seasonTab } from './game/season.js';
 import { sessionMenu } from '@scilly3d/machines/src/workout/ui.js';
 import { MachineLog } from '@scilly3d/machines/src/workout/machine-log.js';
 import { Log, dayOf } from '@scilly3d/machines/src/workout/log.js';
@@ -55,16 +57,18 @@ function start() {
   let today = null, menu = null;
   const racing = () => $('#intro').classList.contains('racing');
   const company = withYou($('#with-you'), { log, races, racing, session: () => menu.picked });
-  const about = (r) => { today?.draw(r); if (menu) company.draw(r); };
+  const keep = () => saveRiders(riders), where = whereMenu($('#where'), () => { keep(); today?.draw(menu.rider); });
+  const season = seasonCard($('#season'), { choice: () => races.choice(), changed: keep, onRow: (s) => shoveOff({ who: menu.choice(), pick: seasonPick(s, races.picked()) }) });
+  const about = (r) => { where.draw(r); season.draw(r); today?.draw(r); if (menu) company.draw(r); };
   menu = sessionMenu($('#session-menu'), riders, saveRiders, (ok) => { $('#start').disabled = !ok; }, q.has('session') ? { session: q.get('session'), warmup: !q.has('nowarm') } : null, about);
-  const history = historyPage($('#history'), { log, riders, save: saveRiders });
+  const history = historyPage($('#history'), { log, riders, save: saveRiders, more: [journeysTab, seasonTab] });
   const daily = (r) => dailySession(dayOf(Date.now()), isYoung(r.age));
   const gigOfDay = () => { const { fleet } = resolve({ ...races.picked(), year: new Date().getFullYear() }); return fleet[Math.floor(dayDraw(dayOf(Date.now()), 2) * fleet.length)]; };
   today = todayPanel($('#today'), {
     log, riders, onRider: (id) => menu.setRider(id),
     onHistory: (r, tab) => { $('#intro').hidden = true; history.open(r.id, tab, null, () => { menu.refresh(); $('#intro').hidden = false; }); },
     onSession: (s) => { menu.pick(s); shoveOff({ who: menu.choice() }); },
-    more: (r) => { const d = daily(r); return `<div class="advice"><p><b>${d.name}</b> 15 minutes in ${gigOfDay().name}, the same for everyone today.</p><button type="button" data-do="daily">Row it</button></div>`; },
+    more: (r) => { const d = daily(r), j = journeyOf(r); return `${j ? `<p class="hint"><b>${j.name}.</b> Next: ${nextText(r, j.id)}. Any training row carries on from there.</p>` : ''}<div class="advice"><p><b>${d.name}</b> 15 minutes in ${gigOfDay().name}, the same for everyone today.</p><button type="button" data-do="daily">Row it</button></div>`; },
     onMore: () => { menu.pick(daily(menu.rider)); shoveOff({ who: menu.choice(), gig: gigOfDay() }); },
   });
   about(menu.rider);
