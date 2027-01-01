@@ -15,9 +15,10 @@ import { Log, dayOf } from '@scilly3d/machines/src/workout/log.js';
 import { dailySession, dayDraw } from '@scilly3d/machines/src/workout/daily.js';
 import { historyPage } from '@scilly3d/machines/src/workout/history-ui.js';
 import { todayPanel } from '@scilly3d/machines/src/workout/today-ui.js';
+import { badge, profilesPage } from '@scilly3d/machines/src/workout/profiles-ui.js';
 import { StrokeCoach } from '@scilly3d/machines/src/workout/stroke.js';
 import { isYoung } from '@scilly3d/machines/src/workout/sessions.js';
-import { cleanRider, loadRiders, saveRiders } from '@scilly3d/machines/src/workout/riders.js';
+import { cleanRider, loadRiders, saveRiders, tidyRiders } from '@scilly3d/machines/src/workout/riders.js';
 
 const q = readSwitches(location), $ = (s) => document.querySelector(s);
 // The islands did not come, or something broke.
@@ -27,7 +28,11 @@ const failed = (e) => {
   for (const s of ['#load-status', '#behind']) $(s).textContent = `Could not start: ${e.message}. Reload the page to try again.`;
 };
 
-function start() {
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// Row again loads the page afresh: whoever just rowed is not asked who they are (row.js leaves their id).
+const again = () => { try { const id = sessionStorage.getItem('scilly-gigs.again'); sessionStorage.removeItem('scilly-gigs.again'); return id; } catch { return null; } };
+
+async function start() {
   credits($('#intro .credits'));
   // The row to be ready for: the one asked for in the address, or the one last picked on the menu.
   // ?go is for tools: straight on to the water, with a test rider and a plain sea unless told otherwise.
@@ -53,19 +58,25 @@ function start() {
   if (q.has('sim')) { const t = new SimulatedTrainer({ power: +(q.get('watts') ?? 180), rate: +(q.get('spm') ?? 24) }); panel.trainer = t; use(t); t.connect(); } // a pretend rower, for trying things
 
   // Who rows, what they have rowed, and what to row today.
-  const riders = loadRiders(), log = new Log(), keeper = new Keeper({ log, machineLog, kept: !q.has('go') });
+  let atOnce = q.has('go') || q.has('row'); // no menu to show
+  const riders = loadRiders(localStorage, { empty: true }), log = new Log(), keeper = new Keeper({ log, machineLog, kept: !q.has('go') && !(atOnce && !riders.list.length) }); // nobody to keep it for
+  const soon = (p, or) => Promise.race([p, new Promise((done) => setTimeout(done, 3000, or))]); // a browser that never answers does not hold up the start
+  let cut = await soon(keeper.left(), null); // a row that was cut short: null for none, undefined while another tab may still be rowing it
+  if (cut !== null && q.has('row')) { q.delete('row'); atOnce = false; } // the page was loaded again in the middle of a row, as a phone does when it is short of memory: offer to go on with that row, not a new one in its place
+  const rows = await soon(log.entries(), null);
+  if (rows && cut !== undefined && tidyRiders(riders, new Set([...rows.map((e) => e.rider), cut?.about.rider.id]))) saveRiders(riders);
   let today = null, menu = null;
   const racing = () => $('#intro').classList.contains('racing');
   const company = withYou($('#with-you'), { log, races, racing, session: () => menu.picked });
   const keep = () => saveRiders(riders), where = whereMenu($('#where'), () => { keep(); today?.draw(menu.rider); });
   const season = seasonCard($('#season'), { choice: () => races.choice(), changed: keep, onRow: (s) => shoveOff({ who: menu.choice(), pick: seasonPick(s, races.picked()) }) });
-  const about = (r) => { where.draw(r); season.draw(r); today?.draw(r); if (menu) company.draw(r); };
-  menu = sessionMenu($('#session-menu'), riders, saveRiders, (ok) => { $('#start').disabled = !ok; }, q.has('session') ? { session: q.get('session'), warmup: !q.has('nowarm') } : null, about);
-  const history = historyPage($('#history'), { log, riders, save: saveRiders, more: [journeysTab, seasonTab] });
+  const about = (r) => { $('#whois').innerHTML = `${badge(r)}<b>${esc(r.name)}</b><button type="button">Change person</button>`; where.draw(r); season.draw(r); today?.draw(r); if (menu) company.draw(r); };
+  menu = sessionMenu($('#session-menu'), riders, saveRiders, (ok) => { $('#start').disabled = !ok; }, q.has('session') ? { session: q.get('session'), warmup: !q.has('nowarm') } : null, about, { profiles: true });
+  const history = historyPage($('#history'), { log, riders, save: saveRiders, more: [journeysTab, seasonTab], profiles: true });
   const daily = (r) => dailySession(dayOf(Date.now()), isYoung(r.age));
   const gigOfDay = () => { const { fleet } = resolve({ ...races.picked(), year: new Date().getFullYear() }); return fleet[Math.floor(dayDraw(dayOf(Date.now()), 2) * fleet.length)]; };
   today = todayPanel($('#today'), {
-    log, riders, onRider: (id) => menu.setRider(id),
+    log, riders, profiles: true,
     onHistory: (r, tab) => { $('#intro').hidden = true; history.open(r.id, tab, null, () => { menu.refresh(); $('#intro').hidden = false; }); },
     onSession: (s) => { menu.pick(s); shoveOff({ who: menu.choice() }); },
     more: (r) => { const d = daily(r), j = journeyOf(r); return `${j ? `<p class="hint"><b>${j.name}.</b> Next: ${nextText(r, j.id)}. Any training row carries on from there.</p>` : ''}<div class="advice"><p><b>${d.name}</b> 15 minutes in ${gigOfDay().name}, the same for everyone today.</p><button type="button" data-do="daily">Row it</button></div>`; },
@@ -80,8 +91,16 @@ function start() {
   });
   if (q.get('mode') === 'train') $('#mode [data-mode=train]').click();
 
-  const atOnce = q.has('go') || q.has('row'); // no menu to show
-  if (!atOnce) { $('#intro').hidden = false; $('#loading').hidden = true; }
+  // Who rows is asked first, and then the start screen is theirs.
+  const resume = () => {
+    const { session, rider, voice, warmup } = cut.about, left = cut, who = riders.list.find((r) => r.id === rider.id);
+    resumeCard($('#resume'), left, { onGo: () => shoveOff({ who: { session, rider: who, voice, warmup, young: isYoung(who.age) }, left }), onKeep: async () => { cut = null; await keeper.keep(left); about(menu.rider); }, onDrop: () => { cut = null; return log.clearNow(); } });
+  };
+  const theirs = (r) => cut?.about.rider.id === r.id;
+  const welcome = (r) => { menu.setRider(r.id); $('#intro').hidden = false; $('#intro .tag').scrollTop = 0; $('#resume').hidden = true; if (theirs(r)) resume(); };
+  const who = profilesPage($('#who'), { log, riders, save: saveRiders, onPick: welcome, unfinished: theirs });
+  $('#whois').addEventListener('click', (e) => { if (e.target.closest('button')) { $('#intro').hidden = true; who.open(); } });
+  if (!atOnce) { const back = riders.list.find((r) => r.id === again()); if (back) welcome(back); else who.open(); $('#loading').hidden = true; }
 
   // How the islands are coming along: under the button while the menu is up, and on a card of its own once the rider has shoved off.
   const status = (t) => { $('#load-status').textContent = t; if (!$('#behind').hidden) $('#behind').textContent = t; };
@@ -95,14 +114,8 @@ function start() {
     begin?.(asked).catch(failed);
   };
   $('#start').addEventListener('click', () => shoveOff({ who: menu.choice(), pick: racing() ? races.choice() : null }));
-  // A row that was cut short: go on with it, keep what there is, or not.
-  const look = async () => {
-    const left = await keeper.left();
-    if (left === undefined) { setTimeout(() => { if (!asked) look(); }, 10000); return; }
-    if (!left || asked) return;
-    const { session, rider, voice, warmup } = left.about, who = riders.list.find((r) => r.id === rider.id) ?? cleanRider(rider);
-    resumeCard($('#resume'), left, { onGo: () => shoveOff({ who: { session, rider: who, voice, warmup, young: isYoung(who.age) }, left }), onKeep: async () => { await keeper.keep(left); about(menu.rider); }, onDrop: () => log.clearNow() });
-  };
+  // Another tab was still rowing when this one opened: look again until it has stopped.
+  const look = async () => { if (asked || cut !== undefined) return; cut = await keeper.left(); if (cut) { who.draw(); if (!$('#intro').hidden && theirs(menu.rider)) resume(); } else if (cut === undefined) setTimeout(look, 10000); };
   if (!atOnce) look();
   // Pressed while the gig behind the menu was being put out: too late for row.js to see.
   const ready = (b) => { $('#behind').hidden = true; begin = b; if (b && asked) b(asked).catch(failed); };
@@ -111,4 +124,4 @@ function start() {
   setTimeout(() => import('./row.js').then(({ start: row }) => row({ q, races, menu, riders, machine, machineLog, panel, log, keeper, strokes, beats, company, history, link, status, atOnce, shoved: () => asked, ready })).catch(failed), 50);
 }
 
-if (!window.__gone) try { start(); } catch (e) { failed(e); } // __gone: on the way to the explorer (index.html)
+if (!window.__gone) start().catch(failed); // __gone: on the way to the explorer (index.html)
